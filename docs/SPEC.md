@@ -18,8 +18,8 @@
 | **FR-08** | MVP 1 | P2 | 내부 링크 자동 연결 | 기존 `WikiPage` 제목 사전 매칭 후 `[[문서명]]` 마크다운 내부 링크 렌더링 | 본문 `[[개념명]]` 클릭 시 해당 위키 문서 이동 |
 | **FR-09** | MVP 1 | P0 | 3단 위키 워크스페이스 | 좌측(목록·승인대기 배지), 중앙(뷰어·편집기·Diff), 우측(출처 스니펫·챗봇) 3단 UI | 3단 레이아웃 문서 전환 및 패널 동작 오류 없음 |
 | **FR-10** | MVP 1 | P1 | 출처 인라인 스니펫 미리보기 | 위키 문장 `[1]` 클릭 시 수집 당시 불변 `SourceChunk` 2~3줄 발췌문과 `original_url` 팝오버 표시 | 정확한 날짜의 발췌 스니펫과 원본 링크 확인 |
-| **FR-11** | MVP 1 | P0 | 웹 마크다운 에디터·수정 보호 | 기성 마크다운 에디터(Toast UI/TipTap) 편집·저장, 새 `WikiVersion` 생성, `user_edited=True`, `base_version` 불일치 `409` | 직접 수정 후 `user_edited` 활성화 및 자동 덮어쓰기 차단 |
-| **FR-12** | MVP 2 | P0 | 야간 Dreaming 배치 | 독립 Python 서비스 함수 → Airflow(`LocalExecutor`) DAG 래핑, 보강 자동 반영 vs 충돌·삭제·보호 구간 Proposal 분리 | 보강은 자동 새 버전, 충돌·보호 구간은 `Proposal(pending)` 생성 |
+| **FR-11** | MVP 1 | P0 | 웹 마크다운 에디터·수정 보호 | 기성 마크다운 에디터(Toast UI/TipTap) 편집·저장, 새 `WikiVersion` 생성, `user_edited=True`, `base_version_no` 불일치 `409` | 직접 수정 후 `user_edited` 활성화 및 자동 덮어쓰기 차단 |
+| **FR-12** | MVP 2 | P0 | 야간 Dreaming 배치 | 독립 Python 서비스 함수 → 내부 HTTP 엔드포인트(`/api/internal/dreaming/run/`) → Airflow(`LocalExecutor`) DAG가 호출, 보강 자동 반영 vs 충돌·삭제·보호 구간 Proposal 분리 | 보강은 자동 새 버전, 충돌·보호 구간은 `Proposal(pending)` 생성 |
 | **FR-13** | MVP 2 | P1 | 모닝 브리핑 카드 | `Job.result_summary` JSON 집계 API + 상단 요약 카드(읽은 원문 수, 자동 보강 수, 승인 대기 제안 수) | 배치 완료 후 접속 시 갱신·대기 건수 정확 표시 |
 | **FR-14** | MVP 2 | P0 | 변경 제안(Proposal) 수락·거절 | 기존 문장·변경안·근거 원문 3단 비교, `base_version_id` 검증 후 수락 → 새 버전 + `reindex_wiki_page()` | 제안 수락 시 새 버전 반영 및 ES 검색 결과 즉시 갱신 |
 | **FR-15** | MVP 2 | P0 | 버전 Diff 비교 및 되돌리기 | `diff2html` 등 기성 Diff 뷰어로 전후 비교, 롤백 시 과거 버전 수정 없이 새 버전 생성(불변 이력) | 어제/오늘 버전 차이 하이라이트 및 이전 버전 복구 |

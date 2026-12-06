@@ -15,7 +15,7 @@
 | **T01** | Day1 · 공동 | MVP 범위·Plan B·AGENTS.md 확정 | 12/07 | 없음 | 개요, 요구사항, AGENTS.md | MVP 1~3 범위, 디렉터리 소유권, 지연 컷라인 합의 및 커밋 |
 | **T02** | Day1 · 공동 | DB 모델·API 예시 JSON·함수 계약 확정 | 12/07 | T01 | DB 설계, API 계약, 시드 5건 | `models.py`, `snake_case` JSON, `search_wiki`·`reindex_wiki_page` 시그니처 잠금 |
 | **T03** | Day1 · 공동 | Docker Compose(PG·ES·Airflow)·Vue 골격 | 12/07~12/08 | T02 | 아키텍처, Docker 설정 | 단일 명령으로 PG·ES(1~2GB)·Airflow(Local)·DRF·Vue 구동 |
-| **T04** | MVP1 · 최수빈 | 시연용 가상 원문 5건 & Notion 접근 검증 | 12/08 | T01 | 시연 시드 데이터 | 초기 생성·보강·충돌·노이즈 포함 가상 필기/기사 5건 및 Notion 연동 확인 |
+| **T04** | MVP1 · 최수빈 | 시연용 가상 원문 5건 검수 & Notion 접근 검증 | 12/08 | T01 | 시연 시드 데이터 | Day 1에 홍석진이 커밋한 가상 필기/기사 5건(초기 2·보강 1·충돌 1·노이즈 1, `docs/PLAN.md` §2)을 수집 파이프라인 입력으로 검수 및 Notion 연동 확인 |
 | **T05** | MVP1 · 최수빈 | 2-a Notion API 수집·단건 URL/PDF 입력 | 12/08~12/09 | T02, T04 | `collector/` 수집 API | 지원 블록 Markdown 변환(특수 블록 평문 폴백) 및 URL·PDF 텍스트 추출 |
 | **T06** | MVP1 · 최수빈 | SourceVersion 불변 저장·content_hash 중복 차단 | 12/09~12/10 | T05 | DB 명세, 원문 적재 | 동일 URL/해시 재수집 차단, 수정 원문은 불변 새 버전과 `SourceChunk` 생성 |
 | **T07** | MVP1 · 최수빈 | 원문 목록·스냅샷 조회 API 완성 | 12/10~12/11 | T06 | 원문 조회 API | `source_chunk_id`로 수집 당시 스냅샷 2~3줄 발췌와 원본 URL 반환 |
@@ -26,7 +26,7 @@
 | **T12** | MVP1 · 김혜현 | Notion/URL 입력·프리셋 선택·Job 진행률 UI | 12/10~12/11 | T03, T09 | `frontend/` 온보딩·폴링 UI | 문서 수집 요청 → 2~3초 `job_id` 폴링 → 완료 시 3단 위키 자동 진입 |
 | **T13** | MVP1 · 통합(공동) | 1차 통합: 수집→컴파일→에디터·스니펫 E2E | 12/11 | T07, T10, T11, T12 | MVP 1 시연, 통합 체크 | Mock 제거 후 Notion/URL 수집→프리셋 컴파일→에디터 편집·출처 확인 통과 |
 | **T14** | MVP2 · 최수빈 | Google OAuth 로그인·JWT 및 수집 오류 재시도 | 12/14 | T13 | 인증 API, 오류 로그 | Google 로그인 연동(지연 시 데모 계정 유지), `NOTION_AUTH_ERROR` 및 재시도 처리 |
-| **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13 | `dags/` Dreaming 파이프라인 | 독립 함수 구현 후 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
+| **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13 | `dags/` Dreaming 파이프라인 | 독립 함수 구현 후 내부 HTTP 엔드포인트를 호출하는 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
 | **T16** | MVP2 · 김혜현 | ES Nori+dense_vector 색인·하이브리드 search_wiki | 12/11~12/14 | T10, T11 | `search_rag/` ES 모듈 | 위키 소제목 단위 임베딩·`reindex_wiki_page` 및 `search_wiki(query, top_k)` 완성 |
 | **T17** | MVP2 · 김혜현 | RAG 챗봇 API·패널 및 브리핑·Diff·제안·스키마 UI | 12/14~12/15 | T16, T12 | `search_rag/` 챗봇, 검수 UI | 출처 기반 RAG 답변·출처 이동, 모닝 브리핑 카드, `diff2html` 롤백, 제안 수락 UI |
 | **T18** | MVP2 · 홍석진 | Proposal 수락·거절, Diff·롤백, 브리핑, 대화형 스키마 API | 12/15~12/16 | T15 | `wiki/` 검수·스키마 API | 기준 버전 검증 후 제안 수락(재색인 호출), 롤백, 브리핑 집계, LLM 대화 스키마 |
