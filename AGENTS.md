@@ -100,3 +100,17 @@
     - `fix(search_rag): return empty list when score is below threshold`
     - `feat(contracts)!: rename reindex_wiki_page argument to page_id`
 - **코드 포맷 · 린트**: Python은 `ruff check` / `ruff format`(`backend/pyproject.toml`), Vue는 `eslint` / `prettier`(`frontend/`) 기준으로 맞춥니다.
+
+---
+
+## 7. 참조 문서 지도 (에이전트 필독)
+
+사용자가 작업 ID(`T01~T27`, `O01~O05`), 요구사항(`FR-01~FR-20`), 기능(`F01~F17`), 통합 시나리오(`IT01~IT09`) 또는 DB 스키마를 언급하면 엑셀을 직접 파싱하지 말고 아래 마크다운 명세를 먼저 읽고 완료 기준에 맞춰 구현합니다.
+
+| 문서 | 언제 읽을 것인가 |
+| --- | --- |
+| `docs/WBS.md` | `T01~T27`, `O01~O05` 작업의 담당자·선행작업·완료 기준 확인 시 |
+| `docs/SPEC.md` | `FR-01~FR-20` 요구사항, `F01~F17` 구현 위치, 단위/종합 테스트 체크포인트 확인 시 |
+| `docs/DB_SPEC.md` | PostgreSQL 11개 테이블 컬럼·타입·제약조건(`UNIQUE`, FK, 불변 규칙) 확인 시 |
+| `docs/CONVENTIONS.md` | Git 브랜치·커밋·PR 규칙, API 에러 포맷, 코드 스타일 상세 확인 시 |
+| `docs/contracts/` | Day 1 계약(API 예시 JSON, ES 매핑 JSON) 확인 시 |

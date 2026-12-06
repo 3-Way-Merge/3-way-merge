@@ -45,6 +45,9 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 ├── README.md                   # [공동] 프로젝트 안내 및 폴더 소유권
 ├── .env.example                # [공동] 환경변수 템플릿
 ├── docs/
+│   ├── WBS.md                  # [공동] T01~T27 · O01~O05 작업 목록 및 완료 기준
+│   ├── SPEC.md                 # [공동] FR-01~20 요구사항 · F01~17 기능 · 테스트 명세
+│   ├── DB_SPEC.md              # [공동] PostgreSQL 11개 테이블 스키마 명세
 │   ├── CONVENTIONS.md          # [공동] Git, 코드 스타일, API, DB 컨벤션
 │   └── contracts/              # [공동] Day 1 계약 (API 예시 JSON, ES 매핑 JSON 등)
 ├── backend/

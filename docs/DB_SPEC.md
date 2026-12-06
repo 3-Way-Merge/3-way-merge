@@ -1,0 +1,128 @@
+# DB 명세서 (`docs/DB_SPEC.md`)
+
+> 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`6. DB모델링`, `7. DB명세서` 기준)
+> PostgreSQL 16 단일 진실 공급원(SoT) **총 11개 테이블** 명세입니다. Day 1(T02)에 홍석진(팀원 2)이 `backend/wiki/models.py`로 확정합니다.
+
+## 공통 DB 규칙
+- **PK**: 전 테이블 `UUID`
+- **시간**: 전 테이블 `TIMESTAMPTZ` (UTC 저장/전송, 프론트엔드만 KST 변환)
+- **불변 테이블**: `source_version`, `wiki_version`은 절대 `UPDATE` 금지 (변경 시 항상 새 `version_no` 추가)
+- **Elasticsearch 별도 관리**: 최신 `wiki_page` 소제목(H2/H3) 단위 텍스트(Nori) + 임베딩 벡터(`dense_vector`) 인덱스는 `docs/contracts/` 매핑 JSON으로 관리
+
+---
+
+## 1. `topic` *(MVP 3 · 관심 토픽 자동 수집)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 관심 토픽 식별자 |
+| `keyword` | `VARCHAR(120)` | NO | - | `UNIQUE(keyword, channel)` |
+| `channel` | `VARCHAR(24)` | NO | - | `news`, `rss`, `arxiv` (지연 시 1채널 축소 가능) |
+| `exclude_rules` | `TEXT` | YES | - | 제외 조건 프롬프트 (LLM 신규성 필터링 주입) |
+| `is_active` | `BOOLEAN` | NO | - | 기본 `true` |
+| `created_at` | `TIMESTAMPTZ` | NO | - | UTC 저장 |
+
+## 2. `source_document` *(원문 문서 · RawDocument)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 원문 문서 식별자 |
+| `topic_id` | `UUID` | YES | FK | `topic.id` (수동 입력 시 NULL) |
+| `source_type` | `VARCHAR(24)` | NO | - | `notion`, `url`, `pdf`, `text`, `topic_auto` |
+| `external_id` | `VARCHAR(255)` | NO | - | Notion 페이지 ID 또는 정규화 URL · `UNIQUE(source_type, external_id)` |
+| `title` | `TEXT` | NO | - | 원문 제목 |
+| `original_url` | `TEXT` | YES | - | 원본 Notion/뉴스/논문 URL (스니펫 팝오버 링크) |
+| `collected_at` | `TIMESTAMPTZ` | NO | - | 최초 수집 시각 (UTC) |
+
+## 3. `source_version` *(불변 원문 버전 · UPDATE 금지)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 불변 원문 버전 ID |
+| `document_id` | `UUID` | NO | FK | `source_document.id` |
+| `version_no` | `INTEGER` | NO | - | `UNIQUE(document_id, version_no)` |
+| `content_hash` | `CHAR(64)` | NO | - | SHA-256 정규화 본문 해시 · `UNIQUE(document_id, content_hash)` |
+| `body_md` | `TEXT` | NO | - | 수집 당시 Markdown 스냅샷 (UPDATE 금지) |
+| `metadata_json` | `JSONB` | YES | - | 원천 블록 정보 및 로컬 이미지 경로 (**API 토큰 등 자격정보 절대 제외**) |
+| `created_at` | `TIMESTAMPTZ` | NO | - | 버전 생성 시각 (UTC) |
+
+## 4. `source_chunk` *(인용 가능한 원문 구간)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 인용 가능한 원문 구간 ID |
+| `source_version_id` | `UUID` | NO | FK | `source_version.id` |
+| `locator` | `VARCHAR(255)` | NO | - | Notion 블록 ID 또는 문단·페이지 위치 · `UNIQUE(source_version_id, locator)` |
+| `body_text` | `TEXT` | NO | - | 출처 코드 검증·스니펫 표시용 원문 |
+| `ordinal` | `INTEGER` | NO | - | 본문 내 구간 순서 |
+
+## 5. `wiki_schema` *(정리 규칙 버전)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 정리 규칙 버전 ID |
+| `name` | `VARCHAR(100)` | NO | - | 스키마명 (이슈 브리핑·논문 리서치·개념 위키·커스텀 등) |
+| `mode` | `VARCHAR(16)` | NO | - | `preset` 또는 `chat` |
+| `revision` | `INTEGER` | NO | - | 규칙 개정 번호 |
+| `rules_json` | `JSONB` | NO | - | 분류 기준, 목차, 질문 보존 등 규칙 |
+| `created_at` | `TIMESTAMPTZ` | NO | - | 생성 시각 (UTC) |
+
+## 6. `wiki_page` *(개념별 위키 문서)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 위키 문서 식별자 |
+| `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` |
+| `title` | `TEXT` | NO | - | 개념·토픽 제목 |
+| `current_version_no` | `INTEGER` | NO | - | 현재 활성 위키 버전 번호 (`wiki_version`과 일치) |
+| `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true` 시 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
+| `updated_at` | `TIMESTAMPTZ` | NO | - | 최근 갱신 시각 (UTC) |
+
+## 7. `wiki_version` *(불변 위키 버전 이력 · UPDATE 금지)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 위키 버전 식별자 |
+| `wiki_page_id` | `UUID` | NO | FK | `wiki_page.id` |
+| `schema_id` | `UUID` | NO | FK | `wiki_schema.id` |
+| `version_no` | `INTEGER` | NO | - | `UNIQUE(wiki_page_id, version_no)` |
+| `body_md` | `TEXT` | NO | - | 렌더링·편집용 Markdown 본문 (ES 소제목 단위 색인 원천) |
+| `sentences_json` | `JSONB` | NO | - | 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수 |
+| `change_summary` | `TEXT` | YES | - | 변경 요약 (모닝 브리핑·이슈 타임라인 표시) |
+| `author_type` | `VARCHAR(16)` | NO | - | `llm`, `user`, `proposal_accept`, `rollback` |
+| `created_at` | `TIMESTAMPTZ` | NO | - | 버전 생성 시각 (UTC) |
+
+## 8. `wiki_citation` *(문장-원문 출처 매핑)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 출처 매핑 ID |
+| `wiki_version_id` | `UUID` | NO | FK | `wiki_version.id` |
+| `sentence_id` | `VARCHAR(64)` | NO | - | `sentences_json` 내 문장 ID 존재 검증 |
+| `source_chunk_id` | `UUID` | NO | FK | `source_chunk.id` |
+| `quote_text` | `TEXT` | NO | - | `source_chunk.body_text` 일치 코드 검증 및 스니펫용 인용문 |
+
+## 9. `proposal` *(Dreaming 변경 제안)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 변경 제안 ID |
+| `wiki_page_id` | `UUID` | NO | FK | `wiki_page.id` |
+| `base_version_id` | `UUID` | NO | FK | `wiki_version.id` (제안 생성 기준 버전) |
+| `reason` | `VARCHAR(24)` | NO | - | `conflict`, `delete`, `user_edited` |
+| `candidate_json` | `JSONB` | NO | - | 기존 문장, 제안 변경안, 근거 출처 목록 |
+| `status` | `VARCHAR(16)` | NO | - | `pending`, `accepted`, `rejected` (수락 시 `base_version_id` 재검증 + ES 재색인) |
+
+## 10. `job` *(비동기 작업 상태 · `job_id` 폴링)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 비동기 작업 ID (`job_id`) |
+| `job_type` | `VARCHAR(24)` | NO | - | `collect`, `compile`, `dreaming`, `reindex`, `topic` |
+| `input_hash` | `CHAR(64)` | NO | - | 입력·규칙·모델 기반 중복 방지 키 |
+| `status` | `VARCHAR(16)` | NO | - | `queued`, `running`, `succeeded`, `failed` |
+| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스) |
+| `error_message` | `TEXT` | YES | - | 실패 사유 코드·설명 (**토큰 등 자격정보 절대 제외**) |
+| `started_at` | `TIMESTAMPTZ` | YES | - | 작업 시작 시각 (UTC) |
+| `finished_at` | `TIMESTAMPTZ` | YES | - | 작업 종료 시각 (UTC) |
+
+## 11. `chat_log` *(RAG 챗봇 기록 & 검색 비교 평가)*
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 질문 기록 ID |
+| `question` | `TEXT` | NO | - | 사용자 질문 |
+| `answer` | `TEXT` | YES | - | 근거 기반 답변 (근거 부족 시 보류 안내) |
+| `citations_json` | `JSONB` | YES | - | 위키 섹션 ID 및 원문 chunk 인용 목록 |
+| `retrieval_mode` | `VARCHAR(16)` | NO | - | `keyword`, `vector`, `hybrid` |
+| `latency_ms` | `INTEGER` | YES | - | 검색+응답 소요 시간(ms) |
+| `created_at` | `TIMESTAMPTZ` | NO | - | 질문 시각 (UTC) |
