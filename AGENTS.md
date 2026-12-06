@@ -67,3 +67,17 @@
   - D10 지연 시: 토픽 자율 수집 → 1개 채널(뉴스 또는 RSS)로 축소
   - OOM 반복 시: Elasticsearch → `backend/search_rag/` 내부만 PostgreSQL `pgvector`로 전환 (`search_wiki` / `reindex_wiki_page` 시그니처 유지)
 - **비목표 (구현 금지)**: 회원가입·다중 사용자 권한, 지식 그래프 UI, PDF 내보내기, 경력기술서 생성.
+
+---
+
+## 6. Git · 커밋 · 코드 컨벤션
+
+상세 규칙은 `docs/CONVENTIONS.md`를 따릅니다. 모든 커밋과 브랜치 작업 시 아래 형식을 지킵니다.
+
+- **브랜치 네이밍**: `<type>/<WBS-ID>-<short-slug>` (예: `feat/T05-notion-ingest`, `fix/T16-es-nori-mapping`)
+  - `main` 직접 push 지양, PR(타 파트 팀원 1명 이상 검토) 머지 원칙
+- **커밋 메시지 (Conventional Commits)**: `<type>(<scope>): <변경 요약>`
+  - `type`: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `infra`
+  - `scope`: `collector`, `wiki`, `dags`, `search_rag`, `frontend`, `infra`, `contracts`, `docs`
+  - 예: `feat(collector): reject duplicate source_version via content_hash`
+- **코드 포맷 · 린트**: Python은 `ruff check` / `ruff format`(`backend/pyproject.toml`), Vue는 `eslint` / `prettier`(`frontend/`) 기준으로 맞춥니다.
