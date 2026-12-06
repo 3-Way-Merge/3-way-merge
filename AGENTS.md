@@ -77,7 +77,26 @@
 - **브랜치 네이밍**: `<type>/<WBS-ID>-<short-slug>` (예: `feat/T05-notion-ingest`, `fix/T16-es-nori-mapping`)
   - `main` 직접 push 지양, PR(타 파트 팀원 1명 이상 검토) 머지 원칙
 - **커밋 메시지 (Conventional Commits)**: `<type>(<scope>): <변경 요약>`
-  - `type`: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `infra`
-  - `scope`: `collector`, `wiki`, `dags`, `search_rag`, `frontend`, `infra`, `contracts`, `docs`
-  - 예: `feat(collector): reject duplicate source_version via content_hash`
+  - `type`은 아래 8종 중 하나를 씁니다.
+
+    | type | 용도 |
+    | --- | --- |
+    | `feat` | 사용자에게 보이는 새 기능 |
+    | `fix` | 버그 수정 |
+    | `refactor` | 동작 변화 없는 구조 개선 |
+    | `docs` | 문서만 변경 |
+    | `test` | 테스트 추가·수정 |
+    | `chore` | 의존성·설정 등 잡무 |
+    | `style` | 포맷·공백 등 의미 없는 코드 변경 |
+    | `infra` | Docker Compose · Nginx · 배포 · CI |
+
+  - `scope`는 변경한 소유 디렉터리 기준으로 하나만 씁니다: `collector`, `wiki`, `dags`, `search_rag`, `frontend`, `infra`, `contracts`, `docs`. 여러 영역에 걸친 저장소 공용 변경만 scope를 생략합니다(`chore: ...`).
+  - 변경 요약은 영문 명령형 현재 시제로 쓰고(`add`, `fix` — `added`, `fixes` 아님), 소문자로 시작하며 마침표를 붙이지 않습니다. 제목 줄 전체는 72자 이내로 맞춥니다.
+  - 본문은 선택이며, 제목과 빈 줄 하나로 띄우고 *무엇*이 아니라 *왜* 바꿨는지를 적습니다.
+  - 공용 계약(API JSON, 함수 시그니처, DB 스키마)을 깨는 변경은 type 뒤에 `!`를 붙이고 본문 끝에 `BREAKING CHANGE: <영향과 대응>`을 적습니다.
+  - 커밋 하나에는 논리적 변경 하나만 담습니다. 서로 다른 scope의 변경은 커밋을 나눕니다.
+  - 예:
+    - `feat(collector): reject duplicate source_version via content_hash`
+    - `fix(search_rag): return empty list when score is below threshold`
+    - `feat(contracts)!: rename reindex_wiki_page argument to page_id`
 - **코드 포맷 · 린트**: Python은 `ruff check` / `ruff format`(`backend/pyproject.toml`), Vue는 `eslint` / `prettier`(`frontend/`) 기준으로 맞춥니다.
