@@ -1,0 +1,47 @@
+# 로컬 개발용 Docker Compose 초기 골격 (T03에서 Dockerfile·Airflow 초기화 완성 예정)
+# 실행 예시: docker compose --env-file .env -f infra/docker-compose.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: llm-wiki-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-llm_wiki}
+      POSTGRES_USER: ${POSTGRES_USER:-llm_wiki}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llm_wiki}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-llm_wiki}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  elasticsearch:
+    # TODO(T03/T16): Nori 형태소 분석기(analysis-nori) 플러그인 포함 커스텀 Dockerfile로 교체 예정
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: llm-wiki-es
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms1g -Xmx1g}
+    ports:
+      - "9200:9200"
+    mem_limit: 2g
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+
+  # TODO(T03): 아래 서비스는 Day 1 T03에서 Dockerfile 및 Airflow(LocalExecutor) 초기화와 함께 연결
+  # airflow:
+  #   ... (AIRFLOW__CORE__EXECUTOR=LocalExecutor, ../backend/dags 마운트)
+  # backend:
+  #   ... (Django REST Framework, ../backend 마운트)
+  # frontend:
+  #   ... (Vue 3 Vite dev server, ../frontend 마운트)
+
+volumes:
+  postgres_data:
+  es_data:

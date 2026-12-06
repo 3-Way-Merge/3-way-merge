@@ -1,0 +1,78 @@
+# 팀 개발 컨벤션 (`CONVENTIONS.md`)
+
+2주 스프린트 동안 3명의 팀원이 대기 없이 병렬 개발하고 안전하게 통합하기 위한 기본 규칙입니다.
+
+---
+
+## 1. Git & 협업 규칙
+
+### 브랜치 전략
+- `main` (또는 `master`): 항상 시연/실행 가능한 안정 상태 유지 (직접 push 지양, PR 머지 원칙)
+- 작업 브랜치 네이밍: `<type>/<WBS-ID>-<short-slug>`
+  - 예: `feat/T05-notion-ingest`, `feat/T09-wiki-compiler`, `fix/T16-es-nori-mapping`, `chore/T03-docker-setup`
+
+### 커밋 메시지 (Conventional Commits)
+```text
+<type>(<scope>): <변경 요약>
+```
+- **type**: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `infra`
+- **scope**: 소유 디렉터리 기준 — `collector`, `wiki`, `dags`, `search_rag`, `frontend`, `infra`, `contracts`, `docs`
+- 예시:
+  - `feat(wiki): add preset wiki_schema seed data`
+  - `feat(collector): reject duplicate source_version via content_hash`
+  - `chore(infra): pin elasticsearch jvm heap to 1g`
+
+### PR & 코드 리뷰
+- PR 1건당 WBS 작업 1~2개 범위로 작게 유지합니다.
+- PR 생성 시 `.github/PULL_REQUEST_TEMPLATE.md`를 채우고, 타 파트 팀원 1명 이상 확인 후 머지합니다.
+  - 최수빈(팀원 1) PR → 홍석진 / 김혜현 검토
+  - 홍석진(팀원 2) PR → 최수빈 / 김혜현 검토
+  - 김혜현(팀원 3) PR → 최수빈 / 홍석진 검토
+- 통합일(MVP 1: 12/11, MVP 2: 12/16, MVP 3 동결: 12/18)에는 E2E 시나리오 통과 후 태그/백업을 남깁니다.
+
+---
+
+## 2. 코드 스타일
+
+### Python (`backend/`)
+- **포매터 / 린터**: `ruff check` & `ruff format` (`backend/pyproject.toml` 기준, 줄 길이 100자)
+- **타입 힌트**: 서비스 계층 및 공용 계약 함수(`search_wiki`, `reindex_wiki_page` 등)는 타입 힌트를 필수 작성합니다.
+- **테스트**: `pytest` 사용, 각 앱 하위 `tests/` 디렉터리에 `test_*.py`로 작성합니다.
+
+### Vue / JavaScript (`frontend/`)
+- **구성**: Vue 3 `<script setup>` (Composition API) 통일
+- **포매터 / 린터**: ESLint (`frontend/eslint.config.js`) + Prettier (`frontend/.prettierrc.json`)
+- **컴포넌트 명명**: 파일명은 `PascalCase.vue` (예: `WikiWorkspace.vue`, `CitationPopover.vue`)
+
+---
+
+## 3. API & 데이터 컨벤션
+
+### URL & JSON 네이밍
+- API Prefix: `/api/`
+- 리소스 경로: 소문자 복수형 `kebab-case` (예: `/api/wiki-pages/`, `/api/source-documents/`, `/api/proposals/`)
+- JSON 필드명: 요청·응답 모두 **`snake_case`** 통일
+
+### 표준 응답 / 에러 포맷
+- **비동기 작업 시작**: `202 Accepted`
+  ```json
+  {
+    "job_id": "uuid",
+    "job_type": "compile",
+    "status": "queued"
+  }
+  ```
+- **에러 응답** (4xx / 5xx 공통):
+  ```json
+  {
+    "error_code": "VERSION_CONFLICT",
+    "message": "기준 버전이 최신이 아닙니다. 새로고침 후 다시 시도하세요.",
+    "detail": {}
+  }
+  ```
+  - 주요 에러 코드 예시: `UNAUTHORIZED` (401), `NOTION_AUTH_ERROR` (502/400), `DUPLICATE_SOURCE` (409), `VERSION_CONFLICT` (409), `CITATION_VERIFICATION_FAILED` (422)
+
+### 시간 · 식별자 · DB 규칙
+- **PK**: PostgreSQL 전 테이블 `UUID` 사용 (총 11개 테이블)
+- **시간**: DB(`TIMESTAMPTZ`) 및 API(ISO 8601 UTC, 예: `2026-12-07T09:00:00Z`)는 UTC 기준, 프론트엔드 렌더링 시 KST로 변환
+- **불변 테이블**: `source_version`, `wiki_version`은 수정(`UPDATE`) 금지, 변경 시 항상 새 `version_no` 레코드 생성

@@ -1,15 +1,75 @@
-# 3-way-merge
+# LLM Wiki & Dreaming (`3-way-merge`)
 
-Notion 개인 필기와 관심 토픽의 외부 문서(뉴스·이슈·논문)를 수집해, 출처가 추적되는 개념별 위키로 자동 컴파일·갱신(Dreaming)하고 RAG 챗봇으로 탐색하는 웹 서비스입니다.
+Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기반으로 개념별 위키로 자동 컴파일·갱신(Dreaming)하고, 출처 기반 하이브리드 RAG 챗봇을 제공하는 웹 서비스입니다.
 
-## 주요 기능
+---
 
-- **문서 수집**: Notion 연동, URL·PDF·텍스트 단건 입력, 관심 토픽 자동 수집(뉴스·RSS·arXiv)
-- **위키 컴파일**: 프리셋 또는 대화형 스키마에 맞춰 원문을 위키로 컴파일하고 인용 출처를 코드로 검증
-- **Dreaming**: 야간 배치가 새 원문을 기존 위키와 대조해 자동 보강하고, 충돌·삭제는 변경 제안으로 검수
-- **위키 워크스페이스**: 3단 레이아웃, 출처 스니펫 미리보기, 마크다운 편집, 버전 Diff·되돌리기
-- **RAG 챗봇**: 키워드(Nori) + 벡터(kNN) 하이브리드 검색에 근거한 출처 기반 답변
+## 주요 기능 흐름 (6단계)
+1. **진입**: Google OAuth 로그인 (Plan B: 데모 계정)
+2. **수집**: Notion API · 단건 URL/PDF/텍스트 입력 · 관심 토픽 자동 수집(뉴스·RSS·arXiv) → 불변 원문(`SourceVersion`) 적재
+3. **스키마 & 컴파일**: 프리셋 3종 / LLM 대화형 스키마 기반 위키 컴파일 + 출처 코드 검증 + `job_id` 폴링
+4. **위키 워크스페이스**: 3단 UI(목록 · 마크다운 뷰어/에디터 · 출처 스니펫/챗봇), `user_edited` 보호
+5. **Dreaming & 검수**: 야간 증분 대조(보강 자동 반영 vs 충돌/보호 구간 Proposal), 모닝 브리핑, Diff/롤백, 이슈 변천사 타임라인
+6. **RAG 챗봇**: Elasticsearch(Nori + `dense_vector`) 하이브리드 검색 기반 출처 답변 및 10문항 검색 비교 평가
+
+---
 
 ## 기술 스택
+- **Frontend**: Vue 3, Vite, Pinia, Vue Router
+- **Backend**: Python 3.11+, Django, Django REST Framework
+- **Database (SoT)**: PostgreSQL 16
+- **Search / Vector**: Elasticsearch 8 (단일 노드, Nori + `dense_vector`, JVM 1~2GB)
+- **Batch / Scheduler**: Apache Airflow (`LocalExecutor`)
+- **Infra**: Docker Compose, Nginx (단일 8GB RAM 서버 기준)
 
-Vue.js · Django REST Framework · PostgreSQL · Airflow · LangChain · Elasticsearch
+---
+
+## 팀원별 사용 폴더 & 소유권
+
+병렬 개발 시 충돌을 막기 위해 **각 담당자는 본인 소유 폴더만 수정**하는 것을 원칙으로 합니다. 공용 폴더 수정이 필요할 때는 팀 합의 후 반영합니다.
+
+| 담당자 | 역할 | 주 사용 폴더 (소유권) | 세부 작업 내용 |
+| --- | --- | --- | --- |
+| **최수빈 (팀원 1)** | 문서 수집 · 인프라 · 인증 | `backend/collector/`<br>`infra/`<br>`backend/seeds/` *(시연 원문 시드 5건)* | - `backend/collector/auth/`: Google OAuth 로그인 · JWT (Plan B: 데모 계정)<br>- `backend/collector/ingest/`: Notion API · 단건 URL/PDF 수집 · 중복 차단<br>- `backend/collector/topic/`: 관심 토픽 자율 수집(뉴스·RSS·arXiv) · LLM 필터<br>- `backend/collector/views.py`: 원문 목록 · 스냅샷 조회 API<br>- `infra/`: Docker Compose(로컬/8GB 운영), Nginx HTTPS, DB 백업 |
+| **홍석진 (팀원 2)** | 핵심 백엔드 · 컴파일 · Dreaming | `backend/wiki/`<br>`backend/dags/`<br>`backend/seeds/` *(프리셋 스키마 3종)* | - `backend/wiki/models.py`: PostgreSQL 11개 테이블 DB 모델<br>- `backend/wiki/schema/`: 프리셋 3종 · LLM 대화형 스키마<br>- `backend/wiki/compiler/`: 스키마 기반 LLM 컴파일 · 내부 링크<br>- `backend/wiki/validator/`: 출처 코드 검증 · `job_id` 폴링<br>- `backend/wiki/review/`: Proposal 수락/거절, Diff/롤백, 브리핑, 타임라인 API<br>- `backend/wiki/views.py`: 위키 CRUD · 직접 편집(`user_edited`) 보호<br>- `backend/dags/`: Dreaming · 토픽 수집 Airflow DAG 래퍼 |
+| **김혜현 (팀원 3)** | 프론트엔드 · ES · RAG 챗봇 | `frontend/`<br>`backend/search_rag/` | - `frontend/src/views/`: 3단 위키 워크스페이스(`WikiWorkspace.vue`), 타임라인(`Timeline.vue`)<br>- `frontend/src/components/`: 에디터, 출처 팝오버, 브리핑, Diff, Proposal, 챗봇 패널<br>- `frontend/src/mocks/`, `src/api/`: Day 1 예시 JSON Mock 및 API 연동<br>- `backend/search_rag/contracts.py`: `search_wiki`, `reindex_wiki_page` 공용 계약<br>- `backend/search_rag/es_client.py`: ES Nori + `dense_vector` 섹션 색인/검색<br>- `backend/search_rag/chatbot.py`: 출처 기반 RAG 챗봇 API · 10문항 평가 |
+| **공동** | 계약 · 프로젝트 공용 설정 | `AGENTS.md`, `README.md`<br>`docs/` (`docs/contracts/`)<br>`backend/config/`<br>`.env.example`, `.github/` | - Day 1 계약(API 예시 JSON, ES 매핑, 함수 시그니처)<br>- Django 공용 설정(`settings.py`, `urls.py`), 팀 컨벤션 문서 |
+
+---
+
+## Monorepo 폴더 구조
+
+```text
+3-way-merge/
+├── AGENTS.md                   # [공동] AI 에이전트 · 팀 병렬 개발 규칙 (필독)
+├── README.md                   # [공동] 프로젝트 안내 및 폴더 소유권
+├── .env.example                # [공동] 환경변수 템플릿
+├── docs/
+│   ├── CONVENTIONS.md          # [공동] Git, 코드 스타일, API, DB 컨벤션
+│   └── contracts/              # [공동] Day 1 계약 (API 예시 JSON, ES 매핑 JSON 등)
+├── backend/
+│   ├── config/                 # [공동] Django 프로젝트 공용 설정
+│   ├── collector/              # [최수빈] 인증(auth), Notion/URL 수집(ingest), 토픽(topic)
+│   ├── wiki/                   # [홍석진] DB 모델, 스키마, 컴파일, 출처검증, 검수/타임라인
+│   ├── dags/                   # [홍석진] Airflow DAG (Dreaming, 토픽 수집 얇은 래퍼)
+│   ├── search_rag/             # [김혜현] ES 색인, search_wiki/reindex_wiki_page, RAG 챗봇
+│   └── seeds/                  # [최수빈·홍석진] 가상 원문 시드 5건(최수빈) & 프리셋 스키마 3종(홍석진)
+├── frontend/                   # [김혜현] Vue 3 3단 워크스페이스 · 검수 · 타임라인 · 챗봇 UI
+└── infra/                      # [최수빈 / 공동] Docker Compose(로컬/운영), Nginx, 백업 스크립트
+```
+
+---
+
+## 초기 설정 가이드 (로컬)
+
+1. 환경변수 파일 생성
+   ```bash
+   cp .env.example .env
+   ```
+2. 컨벤션 및 병렬 개발 계약 확인
+   - [AGENTS.md](./AGENTS.md)
+   - [docs/CONVENTIONS.md](./docs/CONVENTIONS.md)
+3. Docker Compose 로컬 인프라 실행 (골격 구성 후 서비스별 구현 진행)
+   ```bash
+   docker compose -f infra/docker-compose.yml up -d
+   ```

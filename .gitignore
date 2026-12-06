@@ -1,0 +1,55 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python / Django / Airflow
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.sqlite3
+*.log
+backend/media/
+backend/staticfiles/
+airflow/logs/
+airflow/airflow.db
+airflow/airflow-webserver.pid
+
+# Node / Vue / Vite
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# Docker / Local Data Volumes
+infra/data/
+infra/backups/
+*.dump
+*.sql.gz
