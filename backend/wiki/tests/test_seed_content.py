@@ -32,6 +32,22 @@ WIKI_TITLES = {
 }
 CHUNK_ID = re.compile(r"^00000004-0000-4000-8000-(\d{6})(\d{6})$")
 CITABLE_DOC_NOS = {1, 2}
+# docs/SPEC.md §8.1: [[slug]] 또는 [[slug|표시제목]]
+VALID_LINK = re.compile(r"\[\[([a-z0-9]+(?:-[a-z0-9]+)*)(?:\|[^\[\]|\n]+)?\]\]")
+ACCEPTED_LINK_TEXTS = ["[[rag]]", "[[hybrid-search|하이브리드 검색]]", "링크가 없는 문장"]
+REJECTED_LINK_TEXTS = [
+    "[[rag|RAG]] 와 [[|bad]]",
+    "[[]]",
+    "[[제목]]",
+    "[[RAG (검색 증강 생성)]]",
+    "[[rag|]]",
+    "[[RAG\n검색]]",
+    "[[rag]] 와 [[bad|\n]]",
+    "[[rag",
+    "[[-rag]]",
+    "[[rag-]]",
+    "[[rag--search]]",
+]
 
 
 def _paragraphs(doc_no):
@@ -46,6 +62,21 @@ def _wiki(slug):
 def _citations(wiki):
     for sentence in wiki["sentences"]:
         yield from sentence["citations"]
+
+
+def _links_are_valid(text):
+    # 유효한 링크를 모두 지운 뒤 남은 "[[" 는 잘못된 링크다
+    return "[[" not in VALID_LINK.sub("", text)
+
+
+@pytest.mark.parametrize("text", ACCEPTED_LINK_TEXTS)
+def test_link_check_accepts_slug_links(text):
+    assert _links_are_valid(text)
+
+
+@pytest.mark.parametrize("text", REJECTED_LINK_TEXTS)
+def test_link_check_rejects_malformed_links(text):
+    assert not _links_are_valid(text)
 
 
 def test_sources_dir_has_exactly_five_seed_files():
@@ -73,7 +104,10 @@ def test_wiki_dir_has_exactly_five_seed_files():
 @pytest.mark.parametrize("slug", WIKI_TITLES)
 def test_wiki_has_contract_keys_title_and_slug(slug):
     wiki = _wiki(slug)
-    assert set(wiki) == {"title", "slug", "change_summary", "body_md", "sentences"}
+    required = {"title", "slug", "change_summary", "body_md", "sentences"}
+    assert required <= set(wiki)
+    assert set(wiki) - required <= {"metadata"}
+    assert isinstance(wiki.get("metadata", {}), dict)
     assert wiki["title"] == WIKI_TITLES[slug]
     assert wiki["slug"] == slug
 
@@ -82,8 +116,17 @@ def test_wiki_has_contract_keys_title_and_slug(slug):
 def test_wiki_body_has_two_h2_and_links_another_seed_wiki(slug):
     body = _wiki(slug)["body_md"]
     assert sum(line.startswith("## ") for line in body.splitlines()) >= 2
-    other_titles = set(WIKI_TITLES.values()) - {WIKI_TITLES[slug]}
-    assert other_titles & set(re.findall(r"\[\[(.+?)\]\]", body))
+    assert set(VALID_LINK.findall(body)) & (set(WIKI_TITLES) - {slug})
+
+
+@pytest.mark.parametrize("slug", WIKI_TITLES)
+def test_wiki_links_use_slug_of_another_seed_wiki(slug):
+    wiki = _wiki(slug)
+    texts = [wiki["body_md"], *(s["text"] for s in wiki["sentences"])]
+    assert [t for t in texts if not _links_are_valid(t)] == []
+    other_slugs = set(WIKI_TITLES) - {slug}
+    linked = {link for t in texts for link in VALID_LINK.findall(t)}
+    assert linked <= other_slugs
 
 
 @pytest.mark.parametrize("slug", WIKI_TITLES)
