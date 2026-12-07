@@ -76,10 +76,10 @@ class SourceVersion(models.Model):
             ),
         ]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+        if not self._state.adding or force_update or update_fields is not None:
             raise ValueError("SourceVersion is immutable and cannot be updated.")
-        super().save(*args, **kwargs)
+        super().save(force_insert=True, using=using)
 
 
 class SourceChunk(models.Model):
