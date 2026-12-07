@@ -76,7 +76,7 @@
 | **최수빈 (팀원 1)** | 문서 수집 · 인프라 · 인증 | `backend/collector/`, `infra/` |
 | **홍석진 (팀원 2)** | 핵심 백엔드 · 컴파일 · Dreaming | `backend/wiki/`, `backend/dags/`, `backend/seeds/`, `backend/config/` |
 | **김혜현 (팀원 3)** | 프론트엔드 · ES · RAG 챗봇 | `frontend/`, `backend/search_rag/` |
-| **공동** | 계약 · 문서 · 저장소 설정 | `AGENTS.md`(`CLAUDE.md`), `README.md`, `docs/`, `.env.example`, `.github/`, 저장소 루트 설정 파일, `backend/requirements.txt`, `backend/pyproject.toml` |
+| **공동** | 계약 · 문서 · 저장소 설정 | `AGENTS.md`(`CLAUDE.md`), `README.md`, `docs/`, `.env.example`, `.github/`, `orca.yaml`, `.githooks/`, 저장소 루트 설정 파일, `backend/requirements.txt`, `backend/pyproject.toml` |
 
 - **앱별 모델 · 마이그레이션 분리** (컬럼 상세는 `docs/DB_SPEC.md`):
   - `backend/collector/models.py`: `Topic`, `SourceDocument`, `SourceVersion`, `SourceChunk`
@@ -149,7 +149,11 @@
 
 상세 규칙은 `docs/CONVENTIONS.md`를 따릅니다. 모든 커밋과 브랜치 작업 시 아래 형식을 지킵니다.
 
-- **브랜치 네이밍**: `<type>/<WBS-ID>-<short-slug>` (예: `feat/T05-notion-ingest`, `fix/T16-es-nori-mapping`)
+- **작업 환경**: 팀원 모두 Orca로 작업합니다. 저장소 루트의 `orca.yaml`이 워크스페이스를 만들 때 의존성 설치와 아래 훅 설정을 실행하고, 린트·테스트·인프라 실행 명령을 공용으로 제공합니다.
+- **명명 규칙 통일**: 브랜치, 워크트리, 커밋은 모두 아래 표의 `type` 8종으로 시작합니다.
+- **브랜치 네이밍**: `<type>/<WBS-ID>-<short-slug>` (예: `feat/T05-notion-ingest`, `fix/T16-es-nori-mapping`). `short-slug`는 영문 소문자·숫자·하이픈만 씁니다.
+- **워크트리 네이밍**: Orca 워크트리(워크스페이스) 이름은 브랜치 이름에서 `/`를 `-`로 바꾼 것입니다 (예: `feat-T05-notion-ingest`). Orca는 기본값으로 브랜치 앞에 Git 사용자 이름을 붙이므로, 워크트리를 만들 때 브랜치를 명시합니다: `orca worktree create --name feat-T05-notion-ingest --branch feat/T05-notion-ingest`.
+- **훅으로 검사**: `.githooks/commit-msg`가 커밋할 때 브랜치 이름과 커밋 제목을 검사합니다. 거부되면 `--no-verify`로 넘기지 않고 안내에 따라 이름을 고칩니다. 규칙을 바꿀 때는 이 절과 훅, `.githooks/commit-msg.test.sh`를 함께 고칩니다.
   - `main`에는 직접 push하지 않습니다. 작업 브랜치에서 PR을 열고 타 파트 팀원 1명 이상이 검토한 뒤 머지합니다.
 - **커밋 메시지 (Conventional Commits)**: `<type>(<scope>): <변경 요약>`
   - `type`은 아래 8종 중 하나를 씁니다.

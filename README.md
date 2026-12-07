@@ -45,6 +45,8 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 ├── CLAUDE.md                   # AGENTS.md symlink (Claude Code용)
 ├── README.md                   # [공동] 프로젝트 안내 및 폴더 소유권
 ├── .env.example                # [공동] 환경변수 템플릿
+├── orca.yaml                   # [공동] Orca 워크스페이스 설정 스크립트 · 공용 명령
+├── .githooks/                  # [공동] 브랜치 · 커밋 명명 규칙 검사 훅
 ├── docs/
 │   ├── PLAN.md                 # [공동] 마일스톤 · 역할별 MVP 계획 · 통합 체크포인트 · Plan B
 │   ├── WBS.md                  # [공동] T01~T27 · O01~O05 작업 목록 및 완료 기준
@@ -62,6 +64,28 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 ├── frontend/                   # [김혜현] Vue 3 3단 워크스페이스 · 검수 · 타임라인 · 챗봇 UI
 └── infra/                      # [최수빈 / 공동] Docker Compose(로컬/운영), Nginx, 백업 스크립트
 ```
+
+---
+
+## Orca로 작업하기
+
+팀원 모두 Orca로 작업합니다. 아래 두 설정은 저장소 파일로 공유되지 않으므로 각자 한 번씩 맞춥니다.
+
+1. Orca 설정 → Git에서 두 항목을 바꿉니다.
+   - **브랜치 접두사**: `접두사 없음` (기본값은 Git 사용자 이름을 붙여 `<type>/<WBS-ID>-<slug>` 형식을 깨뜨립니다)
+   - **브랜치 및 워크트리 자동 이름 바꾸기**: 끔
+2. 이 저장소를 Orca에 추가하고 워크스페이스를 만듭니다. 이름은 브랜치 이름에서 `/`를 `-`로 바꿔 짓습니다.
+   ```bash
+   orca worktree create --name feat-T05-notion-ingest --branch feat/T05-notion-ingest
+   ```
+3. 처음 만들 때 Orca가 `orca.yaml` 실행을 승인할지 묻습니다. 승인하면 아래가 자동으로 실행됩니다.
+   - 명명 규칙 훅 켜기 (`git config core.hooksPath .githooks`)
+   - `.env` 준비 (기본 체크아웃의 `.env`를 복사, 없으면 `.env.example`에서 생성)
+   - `backend/.venv` 생성과 `backend/requirements.txt` 설치 (Python 3.11 이상 필요)
+   - `frontend/` 의존성 설치
+4. `orca.yaml`의 공용 명령(`infra up`, `infra down`, `lint`, `test`, `frontend dev`)으로 같은 방식으로 실행합니다.
+
+Orca 워크스페이스 밖(기본 체크아웃)에서 커밋한다면 훅을 직접 켭니다: `git config core.hooksPath .githooks`
 
 ---
 

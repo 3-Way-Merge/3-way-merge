@@ -1,0 +1,49 @@
+# Orca 공용 설정. 팀원 3명이 워크스페이스를 만들 때 같은 환경으로 시작하게 한다.
+# 이 파일이 바뀌면 Orca가 실행 전에 다시 승인을 묻는다.
+# 브랜치 접두사와 브랜치 자동 이름 변경은 여기서 정할 수 없다(각자의 Orca 설정, README 참고).
+
+scripts:
+  # 워크스페이스를 만들 때 한 번 실행된다. macOS · Linux · WSL 기준.
+  setup: |
+    set -e
+    cd "${ORCA_WORKTREE_PATH:-.}"
+
+    # 브랜치 · 커밋 명명 규칙 훅을 켠다 (AGENTS.md §9)
+    git config core.hooksPath .githooks
+
+    # .env는 기본 체크아웃의 것을 가져오고, 없으면 예시에서 만든다
+    if [ ! -f .env ]; then
+      if [ -n "$ORCA_ROOT_PATH" ] && [ -f "$ORCA_ROOT_PATH/.env" ]; then
+        cp "$ORCA_ROOT_PATH/.env" .env
+      else
+        cp .env.example .env
+      fi
+    fi
+
+    # 백엔드: Python 3.11 이상 (backend/pyproject.toml)
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+      { echo "Python 3.11 이상이 필요합니다: $(python3 --version)" >&2; exit 1; }
+    python3 -m venv backend/.venv
+    backend/.venv/bin/pip install --quiet -r backend/requirements.txt
+
+    # 프론트엔드: lockfile이 있으면 그대로 설치한다
+    cd frontend
+    if [ -f package-lock.json ]; then npm ci; else npm install --no-package-lock; fi
+
+commands:
+  - name: infra up
+    description: PostgreSQL · Elasticsearch를 로컬에 띄운다
+    command: docker compose -f infra/docker-compose.yml up -d
+  - name: infra down
+    description: 로컬 인프라를 내린다 (데이터 볼륨은 유지)
+    command: docker compose -f infra/docker-compose.yml down
+  - name: lint
+    description: ruff(backend) + eslint(frontend)
+    command: (cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .) && (cd frontend && npm run lint)
+  - name: test
+    description: backend pytest
+    command: cd backend && .venv/bin/pytest
+  - name: frontend dev
+    description: Vite 개발 서버
+    command: cd frontend && npm run dev
+    port: 5173

@@ -10,6 +10,8 @@
 - `main`: 항상 시연/실행 가능한 안정 상태를 유지합니다. 직접 push하지 않고 PR로 머지합니다.
 - 작업 브랜치 네이밍: `<type>/<WBS-ID>-<short-slug>`
   - 예: `feat/T05-notion-ingest`, `feat/T09-wiki-compiler`, `fix/T16-es-nori-mapping`, `chore/T03-docker-setup`
+- Orca 워크트리 이름: 브랜치 이름에서 `/`를 `-`로 바꾼 것 (예: `feat-T05-notion-ingest`)
+- 브랜치 이름과 커밋 제목은 `.githooks/commit-msg` 훅이 커밋할 때 검사합니다. 상세 형식은 `AGENTS.md` §9가 기준입니다.
 
 ### 커밋 메시지 (Conventional Commits)
 ```text
