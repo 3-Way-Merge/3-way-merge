@@ -2,6 +2,8 @@ import json
 import pathlib
 import re
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 API_EXAMPLES = ROOT / "docs" / "contracts" / "api_examples.json"
 
@@ -37,6 +39,22 @@ EXPECTED_ENDPOINTS = [
 SNAKE_CASE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 # 앞에 영숫자·하이픈·밑줄이 없는 ntn_/sk- 토큰만 본다 ("task-..." 같은 단어를 빼기 위함)
 SECRET_LIKE = re.compile(r"(?<![A-Za-z0-9_-])(?:ntn_|sk-)[A-Za-z0-9_-]*")
+# docs/SPEC.md §8.1: [[slug]] 또는 [[slug|표시제목]]
+VALID_LINK = re.compile(r"\[\[([a-z0-9]+(?:-[a-z0-9]+)*)(?:\|[^\[\]|\n]+)?\]\]")
+ACCEPTED_LINK_TEXTS = ["[[rag]]", "[[hybrid-search|하이브리드 검색]]", "링크가 없는 문장"]
+REJECTED_LINK_TEXTS = [
+    "[[rag|RAG]] 와 [[|bad]]",
+    "[[]]",
+    "[[제목]]",
+    "[[RAG (검색 증강 생성)]]",
+    "[[rag|]]",
+    "[[RAG\n검색]]",
+    "[[rag]] 와 [[bad|\n]]",
+    "[[rag",
+    "[[-rag]]",
+    "[[rag-]]",
+    "[[rag--search]]",
+]
 
 
 def _load():
@@ -57,6 +75,32 @@ def _object_keys(value):
     elif isinstance(value, list):
         for child in value:
             yield from _object_keys(child)
+
+
+def _string_values(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for child in value.values():
+            yield from _string_values(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _string_values(child)
+
+
+def _links_are_valid(text):
+    # 유효한 링크를 모두 지운 뒤 남은 "[[" 는 잘못된 링크다
+    return "[[" not in VALID_LINK.sub("", text)
+
+
+@pytest.mark.parametrize("text", ACCEPTED_LINK_TEXTS)
+def test_link_check_accepts_slug_links(text):
+    assert _links_are_valid(text)
+
+
+@pytest.mark.parametrize("text", REJECTED_LINK_TEXTS)
+def test_link_check_rejects_malformed_links(text):
+    assert not _links_are_valid(text)
 
 
 def test_api_examples_has_exactly_spec_endpoints():
@@ -114,3 +158,29 @@ def test_api_examples_upload_has_multipart_pdf_example():
 def test_api_examples_contain_no_secret_like_strings():
     text = API_EXAMPLES.read_text(encoding="utf-8")
     assert [token for token in SECRET_LIKE.findall(text) if len(token) >= 20] == []
+
+
+def test_api_examples_wiki_links_use_slug_format():
+    bad = [text for text in _string_values(_load()) if not _links_are_valid(text)]
+    assert bad == []
+
+
+def test_api_examples_wiki_page_detail_version_has_metadata_json_object():
+    examples = _load()["GET /api/wiki/pages/{page_id}/"]["examples"]
+    ok = [e for e in examples if e["status"] == 200]
+    assert ok
+    for example in ok:
+        version = example["body"]["version"]
+        assert isinstance(version.get("metadata_json"), dict), example["name"]
+
+
+def test_api_examples_wiki_page_update_conflict_detail_has_latest_version():
+    examples = _load()["PUT /api/wiki/pages/{page_id}/"]["examples"]
+    conflicts = [e for e in examples if e["status"] == 409]
+    assert conflicts
+    for example in conflicts:
+        detail = example["body"]["detail"]
+        assert set(detail) == {"current_version_no", "latest_version_id", "latest_body_md"}
+        assert type(detail["current_version_no"]) is int, example["name"]
+        assert isinstance(detail["latest_version_id"], str), example["name"]
+        assert isinstance(detail["latest_body_md"], str), example["name"]
