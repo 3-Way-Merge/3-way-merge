@@ -161,16 +161,18 @@
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/google/` | Google OAuth 코드 검증 및 JWT 발급 | MVP 2 (MVP 1은 `DEV_BYPASS_AUTH`) |
 | `POST` | `/api/sources/notion/` | Notion 토큰·페이지 등록 및 수집 시작 | `202` + `job_id` |
-| `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | `content_hash` 중복 시 `409` |
+| `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | `content_hash` 중복 시 `409`, PDF는 `multipart/form-data`의 `file` 필드 |
 | `GET` | `/api/sources/` | 수집된 원문 목록 조회 | |
 | `GET` | `/api/chunks/{chunk_id}/` | 출처 `[1]` 팝오버용 원문 스니펫·원본 URL 조회 | |
-| `GET/POST/DELETE` | `/api/topics/` | 관심 토픽 등록·목록·삭제 | MVP 3 |
+| `GET/POST` | `/api/topics/` | 관심 토픽 목록 조회·등록 | MVP 3 |
+| `DELETE` | `/api/topics/{topic_id}/` | 관심 토픽 삭제 | MVP 3 |
 | `POST` | `/api/internal/topics/collect/` | Airflow 전용 토픽 자율 수집 트리거 | `X-Internal-Token` 필수 |
 
 ### 7.2 스키마 · 컴파일 · 위키 · Dreaming (`wiki/`)
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
-| `GET/POST` | `/api/schemas/` | 프리셋 스키마 조회 및 선택 | |
+| `GET` | `/api/schemas/` | 스키마 목록 조회 | |
+| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` |
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
