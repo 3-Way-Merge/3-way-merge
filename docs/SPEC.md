@@ -10,7 +10,7 @@
 
 | ID | 단계 | 우선순위 | 명칭 | 핵심 요구사항 & 해결방안 | 검수 기준 |
 | --- | --- | --- | --- | --- | --- |
-| **FR-01** | MVP 2 | P1 | Google OAuth 로그인 | Google 로그인 → JWT/세션 발급 (D7 지연 시 Plan B: 데모 계정) | 비인가 보호 API 401 차단, 로그인 후 진입 확인 |
+| **FR-01** | MVP 2 | P1 | Google OAuth 로그인 | Google 로그인 → JWT 발급 (D7 지연 시 Plan B: 데모 계정) | 비인가 보호 API 401 차단, 로그인 후 진입 확인 |
 | **FR-02** | MVP 1 | P0 | Notion API 연동 및 수집 | 제목·문단·리스트·코드·토글·이미지 Markdown 변환(특수 블록 평문 폴백), 이미지 로컬 영구 저장 | 시연 Notion 5건 수집 및 이미지·링크 누락 없음 |
 | **FR-03** | MVP 1 | P0 | 단건 입력 및 중복 방지 | URL·PDF·텍스트 직접 입력, `SourceDocument` + 불변 `SourceVersion`, `UNIQUE(document_id, content_hash)` | 동일 URL/해시 재수집 중복 미생성, 수정본은 새 버전 저장 |
 | **FR-04** | MVP 3 | P1 | 관심 토픽 자동 수집 | 토픽 키워드로 뉴스·RSS·arXiv 정기 수집 + 기존 위키 대비 LLM 관련도·신규성 필터 (지연 시 1채널 축소) | 관심 토픽 등록 후 신규 기사만 선별 적재 |
@@ -45,7 +45,7 @@
 | **F06** | LLM 컴파일·내부 링크 | 홍석진 | `backend/wiki/compiler/` | FR-07, FR-08 | T09 |
 | **F07** | 출처 검증·Job 폴링 | 홍석진 | `backend/wiki/validator/` | FR-07 | T10 |
 | **F08** | 위키 CRUD·수정 보호 | 홍석진 | `backend/wiki/views.py` | FR-11 | T10 |
-| **F09** | Dreaming 배치(Airflow) | 홍석진 | `backend/dags/dreaming_dag.py` | FR-12 | T15 |
+| **F09** | Dreaming 배치(Airflow) | 홍석진 | `backend/wiki/services.py`(로직), `backend/dags/dreaming_dag.py`(HTTP 래퍼) | FR-12 | T15 |
 | **F10** | Proposal·Diff·브리핑·타임라인 | 홍석진 | `backend/wiki/review/` | FR-13~16 | T18, T23 |
 | **F11** | ES 섹션 색인·하이브리드 검색 | 김혜현 | `backend/search_rag/es_client.py` | FR-17, FR-18 | T16 |
 | **F12** | 출처 기반 RAG 챗봇 API | 김혜현 | `backend/search_rag/chatbot.py` | FR-19 | T17 |

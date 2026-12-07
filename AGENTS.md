@@ -9,7 +9,7 @@
 - **주제**: Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 개념별 위키로 자동 컴파일·갱신(Dreaming)하고 출처 기반 RAG 챗봇을 제공하는 웹 서비스
 - **단계**: Day 1 계약 잠금(12/7) → MVP 1(~12/11) → MVP 2(~12/16) → MVP 3·기능 동결(~12/18) → 안정화(~12/20). 상세는 `docs/PLAN.md`에 있습니다.
 
-이 파일에는 규칙만 둡니다. 세부 명세는 `docs/`의 아래 문서가 각 주제의 유일한 기준입니다. 같은 내용을 두 문서에 적지 않으며, 필요한 절만 골라 읽습니다.
+이 파일에는 규칙만 둡니다. 세부 명세는 `docs/`의 아래 문서가 각 주제의 유일한 기준입니다. 필요한 절만 골라 읽습니다.
 
 | 문서 · 절 | 들어 있는 내용 | 언제 읽는가 |
 | --- | --- | --- |
@@ -25,17 +25,18 @@
 | `docs/WBS.md` | 필수 작업 `T01~T27`, 선택·Plan B 작업 `O01~O05`의 담당자·기간·선행작업·완료 기준 | 사용자가 작업 ID를 언급하거나 브랜치명을 지을 때 |
 | `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4) | 범위·일정·우선순위를 판단할 때 |
 | `docs/CONVENTIONS.md` | Git 브랜치·커밋·PR 리뷰 규칙(§1), Python·Vue 코드 스타일(§2), URL·JSON 네이밍, `202` 응답·에러 응답 포맷과 에러 코드(§3) | PR을 만들거나 응답·에러 형식을 설계할 때 |
-| `docs/contracts/` | Day 1 계약 산출물 위치. 지금은 `README.md`(예정 파일 목록)만 있고, `api_examples.json`·`es_wiki_sections_mapping.json`·`function_signatures.md`는 T02에서 추가 예정 | 프론트 Mock·ES 매핑을 다룰 때. 파일이 아직 없으면 `docs/SPEC.md` §6~7과 `backend/search_rag/contracts.py`를 기준으로 삼습니다 |
+| `docs/contracts/` | Day 1 계약 산출물: `api_examples.json`(API 요청/응답 예시), `es_wiki_sections_mapping.json`(ES 매핑), `function_signatures.md`(공용 함수 입출력). 목록은 `README.md` | 프론트 Mock·ES 매핑을 다룰 때. 필요한 파일이 없으면 `docs/SPEC.md` §6~7과 `backend/search_rag/contracts.py`를 기준으로 삼습니다 |
 | `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` | 위 마크다운의 원본 엑셀 산출물 | 읽지 않습니다. 엑셀을 직접 파싱하지 말고 위 마크다운을 읽습니다 |
 
 `docs/`에 문서를 추가·삭제하거나 절 번호를 바꾸면 같은 PR에서 이 표도 고칩니다.
+
 ---
 
 ## 2. 세션 작업 원칙 (세션이 달라도 같은 구현이 나오게 하는 규칙)
 
 세 사람의 에이전트는 서로의 대화를 볼 수 없습니다. 저장소에 커밋된 명세만이 공유되는 기억이므로 아래 순서를 지킵니다.
 
-1. **담당 확인**: 세션을 시작하면 이 세션의 사용자가 §4 표의 누구인지 확인합니다. 사용자가 밝히지 않았고 브랜치명(WBS ID)이나 요청 내용으로도 알 수 없으면 한 번 묻습니다. 소유권 규칙은 이 답을 기준으로 적용합니다.
+1. **담당 확인**: 파일을 수정하는 작업을 시작하기 전에 이 세션의 사용자가 §4 표의 누구인지 확인합니다. 사용자가 밝히지 않았고 브랜치명(WBS ID)이나 요청 내용으로도 알 수 없으면 한 번 묻습니다. 소유권 규칙은 이 답을 기준으로 적용합니다. 읽기·설명만 하는 요청에는 묻지 않습니다.
 2. **명세 먼저 읽기**: 모델·API·공용 함수·LLM 출력 포맷을 구현하거나 호출하기 전에 §1 표의 해당 문서를 읽고, 필드명·엔드포인트·상태값·시그니처를 명세에 적힌 그대로 씁니다. 기억이나 추측으로 이름을 짓지 않습니다.
 3. **명세에 없으면 명세부터**: 필요한 필드·엔드포인트·환경변수가 명세에 없거나 명세와 다르게 구현해야 하면, 코드에서 임의로 정하지 않고 해당 명세 문서를 같은 PR에서 먼저 고칩니다. 다른 파트가 쓰는 계약(API JSON, `contracts.py` 시그니처, DB 스키마)이 바뀌면 PR 설명에 영향받는 파트를 적습니다. 코드와 명세가 어긋난 것을 발견하면 조용히 한쪽에 맞추지 말고 사용자에게 알립니다.
 4. **다른 파트는 계약으로만 사용**: 다른 파트의 기능이 아직 없으면 그 디렉터리를 대신 구현하지 않고, 명세의 계약에 맞춘 Mock으로 개발합니다(§6).
@@ -107,10 +108,10 @@
 ## 6. 모듈 간 경계 및 공용 계약
 
 1. **`wiki/` ↔ `search_rag/` 경계**
-   - `wiki/`와 `dags/`는 Elasticsearch 클라이언트를 직접 호출하지 않고 `backend/search_rag/contracts.py`의 두 함수만 호출합니다. Plan B로 `pgvector`로 바꿔도 호출부를 고치지 않기 위함이며, 시그니처와 반환 형식의 기준은 그 파일입니다.
-     - `search_wiki(query: str, top_k: int = 5, mode: str = "hybrid") -> list[dict]` — `mode`는 `"keyword" | "vector" | "hybrid"`
+   - `wiki/`는 Elasticsearch 클라이언트를 직접 호출하지 않고 `backend/search_rag/contracts.py`의 두 함수만 호출합니다. Plan B로 `pgvector`로 바꿔도 호출부를 고치지 않기 위함이며, 시그니처와 반환 형식의 기준은 그 파일입니다. `dags/`는 §3대로 내부 HTTP 엔드포인트만 호출하므로 이 함수도 호출하지 않습니다.
+     - `search_wiki(query: str, top_k: int = 5, mode: RetrievalMode = "hybrid") -> list[dict[str, Any]]` — `RetrievalMode`는 `Literal["keyword", "vector", "hybrid"]`
      - `reindex_wiki_page(wiki_page_id: str) -> None` — 첫 컴파일 완료, Dreaming 자동 반영, Proposal 수락, 사용자 직접 편집 저장 직후에 호출
-   - `contracts.py`의 함수가 실제 구현에 연결되기 전까지 `wiki/`는 같은 시그니처의 DB `icontains` 기반 Mock으로 개발하고, 2차 통합(12/16)에서 Mock을 제거합니다.
+   - 김혜현이 Day 1에 `contracts.py`의 두 함수에 DB `icontains` 기반 Mock 구현을 넣고(`docs/PLAN.md` §2), `wiki/`는 처음부터 이 두 함수를 호출합니다. 2차 통합(12/16)까지 함수 내부만 Elasticsearch 구현으로 바꿉니다.
 2. **`frontend/` ↔ `backend/` 경계**
    - 엔드포인트 경로·메서드는 `docs/SPEC.md` §7, 요청/응답 예시는 `docs/contracts/`가 기준입니다.
    - 프론트엔드는 `VITE_USE_MOCK_API=true`로 선행 개발하고 통합일에 실 API로 전환합니다.
@@ -144,7 +145,7 @@
 상세 규칙은 `docs/CONVENTIONS.md`를 따릅니다. 모든 커밋과 브랜치 작업 시 아래 형식을 지킵니다.
 
 - **브랜치 네이밍**: `<type>/<WBS-ID>-<short-slug>` (예: `feat/T05-notion-ingest`, `fix/T16-es-nori-mapping`)
-  - `main` 직접 push 지양, PR(타 파트 팀원 1명 이상 검토) 머지 원칙
+  - `main`에는 직접 push하지 않습니다. 작업 브랜치에서 PR을 열고 타 파트 팀원 1명 이상이 검토한 뒤 머지합니다.
 - **커밋 메시지 (Conventional Commits)**: `<type>(<scope>): <변경 요약>`
   - `type`은 아래 8종 중 하나를 씁니다.
 

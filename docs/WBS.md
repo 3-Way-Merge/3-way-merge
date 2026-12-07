@@ -4,7 +4,7 @@
 > 에이전트가 `T01~T27`, `O01~O05` 작업 ID를 참조해 담당자·선행작업·완료 기준을 즉시 확인하기 위한 마크다운 스펙입니다.
 
 - **일정**: 2026-12-07 ~ 2026-12-20 (12/7 계약 잠금 → 12/8~11 MVP 1 → 12/12~16 MVP 2 → 12/16~18 MVP 3·동결 → 12/19~20 안정화·인계)
-- **담당 매핑**: 최수빈(팀원 1 · `collector/`, `infra/`) · 홍석진(팀원 2 · `wiki/`, `dags/`, `seeds/`) · 김혜현(팀원 3 · `frontend/`, `search_rag/`)
+- **담당 매핑**: 최수빈(팀원 1 · `collector/`, `infra/`) · 홍석진(팀원 2 · `wiki/`, `dags/`, `seeds/`, `config/`) · 김혜현(팀원 3 · `frontend/`, `search_rag/`)
 
 ---
 
@@ -26,8 +26,8 @@
 | **T12** | MVP1 · 김혜현 | Notion/URL 입력·프리셋 선택·Job 진행률 UI | 12/10~12/11 | T03, T09 | `frontend/` 온보딩·폴링 UI | 문서 수집 요청 → 2~3초 `job_id` 폴링 → 완료 시 3단 위키 자동 진입 |
 | **T13** | MVP1 · 통합(공동) | 1차 통합: 수집→컴파일→에디터·스니펫 E2E | 12/11 | T07, T10, T11, T12 | MVP 1 시연, 통합 체크 | Mock 제거 후 Notion/URL 수집→프리셋 컴파일→에디터 편집·출처 확인 통과 |
 | **T14** | MVP2 · 최수빈 | Google OAuth 로그인·JWT 및 수집 오류 재시도 | 12/14 | T13 | 인증 API, 오류 로그 | Google 로그인 연동(지연 시 데모 계정 유지), `NOTION_AUTH_ERROR` 및 재시도 처리 |
-| **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13 | `dags/` Dreaming 파이프라인 | 독립 함수 구현 후 내부 HTTP 엔드포인트를 호출하는 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
-| **T16** | MVP2 · 김혜현 | ES Nori+dense_vector 색인·하이브리드 search_wiki | 12/11~12/14 | T10, T11 | `search_rag/` ES 모듈 | 위키 소제목 단위 임베딩·`reindex_wiki_page` 및 `search_wiki(query, top_k)` 완성 |
+| **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13 | `wiki/` Dreaming 서비스, `dags/` 래퍼 DAG | 독립 함수 구현 후 내부 HTTP 엔드포인트를 호출하는 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
+| **T16** | MVP2 · 김혜현 | ES Nori+dense_vector 색인·하이브리드 search_wiki | 12/11~12/14 | T10, T11 | `search_rag/` ES 모듈 | 위키 소제목 단위 임베딩·`reindex_wiki_page` 및 `search_wiki(query, top_k, mode)` 완성 |
 | **T17** | MVP2 · 김혜현 | RAG 챗봇 API·패널 및 브리핑·Diff·제안·스키마 UI | 12/14~12/15 | T16, T12 | `search_rag/` 챗봇, 검수 UI | 출처 기반 RAG 답변·출처 이동, 모닝 브리핑 카드, `diff2html` 롤백, 제안 수락 UI |
 | **T18** | MVP2 · 홍석진 | Proposal 수락·거절, Diff·롤백, 브리핑, 대화형 스키마 API | 12/15~12/16 | T15 | `wiki/` 검수·스키마 API | 기준 버전 검증 후 제안 수락(재색인 호출), 롤백, 브리핑 집계, LLM 대화 스키마 |
 | **T19** | MVP2 · 최수빈 | Notion 증분 수집(last_edited)·이미지 영구 저장 | 12/15 | T14 | 증분 수집 태스크 | 변경 페이지만 증분 수집해 Dreaming DAG에 공급, Notion 만료 이미지 로컬 영구 보관 |

@@ -7,7 +7,7 @@
 ## 1. Git & 협업 규칙
 
 ### 브랜치 전략
-- `main` (또는 `master`): 항상 시연/실행 가능한 안정 상태 유지 (직접 push 지양, PR 머지 원칙)
+- `main`: 항상 시연/실행 가능한 안정 상태를 유지합니다. 직접 push하지 않고 PR로 머지합니다.
 - 작업 브랜치 네이밍: `<type>/<WBS-ID>-<short-slug>`
   - 예: `feat/T05-notion-ingest`, `feat/T09-wiki-compiler`, `fix/T16-es-nori-mapping`, `chore/T03-docker-setup`
 
