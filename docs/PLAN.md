@@ -57,3 +57,29 @@
 - **Day 7 (12/13) 기준 지연 시**: Google OAuth(`FR-01`)를 사전 발급 단일 데모 계정으로 대체하고, `user_edited` 보호를 문서 단위로 유지한다.
 - **Day 10 (12/16) 기준 지연 시**: 토픽 자율 수집(`FR-04`) 채널을 뉴스 API 또는 RSS 1종으로 축소하고, 수집 인박스·제외 피드백 기능은 생략한다.
 - **서버 OOM 반복 시**: Elasticsearch 컨테이너를 내리고 PostgreSQL `pgvector`를 활성화하여 `search_wiki`와 `reindex_wiki_page` 내부 구현만 교체한다.
+
+---
+
+## 5. Post-MVP 확장 계획 (SilverBullet.md 벤치마킹 기반)
+
+> 2주 MVP 1~3 완료·동결(12/18) 이후 고도화 단계에서 검토·추진할 확장 계획입니다. 현재 단계에서는 파트 분배 및 기존 DB/API 계약 변경을 포함하지 않으며, 실제 착수 시 `docs/SPEC.md`·`docs/DB_SPEC.md` 등 명세를 먼저 갱신합니다.
+
+### 5.1 MVP 구현 시 참고할 확장성 메모 (계약 미변경 · 선택 참고)
+향후 Post-MVP 기능을 붙일 때 불변 이력(`wiki_version`) 재컴파일이나 대규모 리팩터링 비용을 줄이기 위한 설계 참고 사항입니다.
+- **내부 링크 표기 규약**: `FR-08`의 `[[...]]` 링크를 문서 제목 문자열 대신 `[[slug|표시제목]]`(또는 `[[slug]]`) 형태로 일관되게 기록하면, 추후 제목 변경·역링크 추출·Transclusion 확장이 수월해진다.
+- **구조화 메타데이터 확장 여지**: `wiki_version`에 Frontmatter 성격의 메타데이터(태그, 추출 링크, 미해소 질문 `open_questions` 등)를 담을 `metadata_json (JSONB)` 슬롯 필요 여부를 추후 스키마 개정 시 검토한다.
+- **충돌 응답 및 중앙 패널 구조**: `409 VERSION_CONFLICT` 응답의 `detail`에 최신 버전 정보를 싣거나, 3단 워크스페이스 중앙 패널을 가상 뷰(`page | briefing | proposals | timeline`) 전환 구조로 열어두면 충돌 Diff 병합과 통합 탐색 뷰 확장이 쉬워진다.
+
+### 5.2 Post-MVP 기능 백로그 (파트 미배정)
+1. **역링크(Backlinks / Linked Mentions)**: 현재 위키 문서를 `[[...]]`로 참조하는 다른 위키 문서 목록을 자동 집계해 문서 하단 또는 우측 패널에 표시한다(`docs/WBS.md` 보류 항목 `O04` 연계).
+2. **가상 페이지(Virtual Pages) 스타일 통합 탐색**: 모닝 브리핑(`FR-13`), 승인 대기 제안함(`FR-14`), 이슈 타임라인(`FR-16`)을 별도 화면으로 분리하기보다 좌측 트리의 시스템 가상 문서처럼 3단 중앙 패널에서 일관된 흐름으로 탐색한다.
+3. **인라인 상태 위젯 (Top-Hook 배너)**: 위키 문서 상단·섹션에 `user_edited` 보호 상태와 해당 문서에 대기 중인 Dreaming `Proposal` 건수 및 바로가기 배너를 노출해 열람→검수 동선을 단축한다.
+4. **충돌 Diff 복구 흐름**: 편집 저장 `409 Conflict`(`FR-11`) 또는 제안 수락 기준 버전 불일치(`FR-14`) 발생 시 단순 에러 알림 대신 기성 `diff2html` 뷰어로 내 편집본과 최신 서버본을 비교·병합해 재저장하도록 유도한다.
+5. **위키 구조화 메타데이터(Frontmatter 역할) 활용**: 컴파일·Dreaming 시 `tags`, `key_entities`, 미해소 질문(`open_questions`, `FR-06`) 등 구조화 속성을 함께 추출해 주제 필터링, Dreaming 매칭, 타임라인 요약 정밀도를 높인다.
+6. **Markdown Space Export (외부 PKM 호환)**: PostgreSQL의 최신 `WikiPage`·`WikiVersion`·`WikiCitation`을 YAML Frontmatter(`wiki_page_id`, `version_no`, `user_edited`)와 출처 각주가 포함된 순수 `.md` 폴더로 내보내 SilverBullet·Obsidian·Git 환경에서도 열람·백업할 수 있게 한다.
+7. **섹션 단위 Transclusion (`![[slug#section]]`)**: 여러 이슈·개념 위키가 동일 개념 정의를 중복 복제하지 않도록 원본 개념 섹션을 참조 렌더링한다.
+8. **선언적 동적 쿼리 블록 (경량 MOC 위젯)**: 임의 스크립팅 대신 미리 정의된 안전한 위젯(예: `{{open_questions}}`, `{{recent_dreaming_updates}}`)을 위키 본문에 삽입해 자동 갱신되는 인덱스 페이지(Map of Content)를 구성한다.
+
+### 5.3 Post-MVP에서도 도입하지 않는 방향
+- **Local-First / 파일시스템 SoT 전환**: 불변 버전 이력(`source_version`, `wiki_version`), 문장-청크 출처 무결성 FK, 야간 Dreaming 배치, ES 하이브리드 색인 아키텍처와 상충하므로 유지하지 않는다.
+- **임베디드 범용 스크립팅(Space Lua) · 자유 플러그인 · Federation**: 파워유저 중심 복잡도와 보안 부담이 크므로, 자연어 기반 대화형 `WikiSchema`(`FR-06`) 고도화 방향을 유지한다.

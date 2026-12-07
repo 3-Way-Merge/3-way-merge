@@ -23,7 +23,7 @@
 | `docs/SPEC.md` §8 | 컴파일 출력 JSON 포맷(§8.1), Dreaming 자동 반영 vs `Proposal` 분기 기준(§8.2) | LLM 입출력·Dreaming을 구현할 때 |
 | `docs/DB_SPEC.md` | 공통 DB 규칙(PK `UUID`, UTC, 불변 테이블)과 PostgreSQL 11개 테이블(§1~11)의 컬럼·타입·Null·Key·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
 | `docs/WBS.md` | 필수 작업 `T01~T27`, 선택·Plan B 작업 `O01~O05`의 담당자·기간·선행작업·완료 기준 | 사용자가 작업 ID를 언급하거나 브랜치명을 지을 때 |
-| `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4) | 범위·일정·우선순위를 판단할 때 |
+| `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4), Post-MVP 확장 계획(§5) | 범위·일정·우선순위를 판단할 때 |
 | `docs/CONVENTIONS.md` | Git 브랜치·커밋·PR 리뷰 규칙(§1), Python·Vue 코드 스타일(§2), URL·JSON 네이밍, `202` 응답·에러 응답 포맷과 에러 코드(§3) | PR을 만들거나 응답·에러 형식을 설계할 때 |
 | `docs/contracts/` | Day 1 계약 산출물: `api_examples.json`(API 요청/응답 예시), `es_wiki_sections_mapping.json`(ES 매핑), `function_signatures.md`(공용 함수 입출력). 목록은 `README.md` | 프론트 Mock·ES 매핑을 다룰 때. 필요한 파일이 없으면 `docs/SPEC.md` §6~7과 `backend/search_rag/contracts.py`를 기준으로 삼습니다 |
 | `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` | 위 마크다운의 원본 엑셀 산출물 | 읽지 않습니다. 엑셀을 직접 파싱하지 말고 위 마크다운을 읽습니다 |
