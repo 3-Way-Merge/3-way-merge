@@ -1,14 +1,126 @@
-"""wiki 앱 DB 모델 정의 예정 위치 (Day 1 T02 확정).
+"""wiki 앱 DB 모델 (WikiSchema, WikiPage, WikiVersion, WikiCitation, Proposal, Job)."""
 
-11개 테이블 중 아래 6개를 이 앱에 둔다. 컬럼·제약조건은 `docs/DB_SPEC.md`,
-앱별 배치는 `docs/SPEC.md` §6.1 기준 (전 테이블 PK: UUID, 시간: UTC TIMESTAMPTZ).
+import uuid
 
-5.  wiki_schema      - 정리 규칙 (preset | chat)
-6.  wiki_page        - 개념별 위키 문서 (user_edited 보호 플래그)
-7.  wiki_version     - 불변 위키 버전 이력 (body_md, sentences_json, change_summary)
-8.  wiki_citation    - 문장-원문 출처 매핑 (source_chunk_id + quote_text 검증)
-9.  proposal         - Dreaming 변경 제안 (conflict | delete | user_edited)
-10. job              - 비동기 작업 상태 (queued | running | succeeded | failed)
+from django.db import models
 
-1~4번(topic, source_*)은 `collector/models.py`, 11번(chat_log)은 `search_rag/models.py`.
-"""
+
+class WikiSchema(models.Model):
+    class Mode(models.TextChoices):
+        PRESET = "preset", "preset"
+        CHAT = "chat", "chat"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=100)
+    mode = models.CharField(max_length=16, choices=Mode.choices)
+    revision = models.IntegerField()
+    rules_json = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "wiki_schema"
+
+
+class WikiPage(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    slug = models.CharField(max_length=255, unique=True)
+    title = models.TextField()
+    current_version_no = models.IntegerField()
+    user_edited = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wiki_page"
+
+
+class WikiVersion(models.Model):
+    class AuthorType(models.TextChoices):
+        LLM = "llm", "llm"
+        USER = "user", "user"
+        PROPOSAL_ACCEPT = "proposal_accept", "proposal_accept"
+        ROLLBACK = "rollback", "rollback"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    wiki_page = models.ForeignKey(WikiPage, on_delete=models.PROTECT)
+    schema = models.ForeignKey(WikiSchema, on_delete=models.PROTECT)
+    version_no = models.IntegerField()
+    body_md = models.TextField()
+    sentences_json = models.JSONField()
+    change_summary = models.TextField(null=True, blank=True)
+    author_type = models.CharField(max_length=16, choices=AuthorType.choices)
+    metadata_json = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "wiki_version"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["wiki_page", "version_no"],
+                name="uq_wiki_version_wiki_page_version_no",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("WikiVersion is immutable and cannot be updated.")
+        super().save(*args, **kwargs)
+
+
+class WikiCitation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    wiki_version = models.ForeignKey(WikiVersion, on_delete=models.PROTECT)
+    sentence_id = models.CharField(max_length=64)
+    source_chunk = models.ForeignKey("collector.SourceChunk", on_delete=models.PROTECT)
+    quote_text = models.TextField()
+
+    class Meta:
+        db_table = "wiki_citation"
+
+
+class Proposal(models.Model):
+    class Reason(models.TextChoices):
+        CONFLICT = "conflict", "conflict"
+        DELETE = "delete", "delete"
+        USER_EDITED = "user_edited", "user_edited"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "pending"
+        ACCEPTED = "accepted", "accepted"
+        REJECTED = "rejected", "rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    wiki_page = models.ForeignKey(WikiPage, on_delete=models.PROTECT)
+    base_version = models.ForeignKey(WikiVersion, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=24, choices=Reason.choices)
+    candidate_json = models.JSONField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+
+    class Meta:
+        db_table = "proposal"
+
+
+class Job(models.Model):
+    class JobType(models.TextChoices):
+        COLLECT = "collect", "collect"
+        COMPILE = "compile", "compile"
+        DREAMING = "dreaming", "dreaming"
+        REINDEX = "reindex", "reindex"
+        TOPIC = "topic", "topic"
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "queued"
+        RUNNING = "running", "running"
+        SUCCEEDED = "succeeded", "succeeded"
+        FAILED = "failed", "failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    job_type = models.CharField(max_length=24, choices=JobType.choices)
+    input_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
+    result_summary = models.JSONField(null=True, blank=True)
+    error_message = models.TextField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "job"
