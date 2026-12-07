@@ -4,7 +4,7 @@
 > 에이전트가 `T01~T27`, `O01~O05` 작업 ID를 참조해 담당자·선행작업·완료 기준을 즉시 확인하기 위한 마크다운 스펙입니다.
 
 - **일정**: 2026-12-07 ~ 2026-12-20 (12/7 계약 잠금 → 12/8~11 MVP 1 → 12/12~16 MVP 2 → 12/16~18 MVP 3·동결 → 12/19~20 안정화·인계)
-- **담당 매핑**: 최수빈(팀원 1 · `collector/`, `infra/`) · 홍석진(팀원 2 · `wiki/`, `dags/`, `seeds/`) · 김혜현(팀원 3 · `frontend/`, `search_rag/`)
+- **담당 매핑**: 최수빈(팀원 1 · `collector/`, `infra/`) · 홍석진(팀원 2 · `wiki/`, `dags/`, `seeds/`, `config/`) · 김혜현(팀원 3 · `frontend/`, `search_rag/`)
 
 ---
 
@@ -15,7 +15,7 @@
 | **T01** | Day1 · 공동 | MVP 범위·Plan B·AGENTS.md 확정 | 12/07 | 없음 | 개요, 요구사항, AGENTS.md | MVP 1~3 범위, 디렉터리 소유권, 지연 컷라인 합의 및 커밋 |
 | **T02** | Day1 · 공동 | DB 모델·API 예시 JSON·함수 계약 확정 | 12/07 | T01 | DB 설계, API 계약, 시드 5건 | `models.py`, `snake_case` JSON, `search_wiki`·`reindex_wiki_page` 시그니처 잠금 |
 | **T03** | Day1 · 공동 | Docker Compose(PG·ES·Airflow)·Vue 골격 | 12/07~12/08 | T02 | 아키텍처, Docker 설정 | 단일 명령으로 PG·ES(1~2GB)·Airflow(Local)·DRF·Vue 구동 |
-| **T04** | MVP1 · 최수빈 | 시연용 가상 원문 5건 & Notion 접근 검증 | 12/08 | T01 | 시연 시드 데이터 | 초기 생성·보강·충돌·노이즈 포함 가상 필기/기사 5건 및 Notion 연동 확인 |
+| **T04** | MVP1 · 최수빈 | 시연용 가상 원문 5건 검수 & Notion 접근 검증 | 12/08 | T01 | 시연 시드 데이터 | Day 1에 홍석진이 커밋한 가상 필기/기사 5건(초기 2·보강 1·충돌 1·노이즈 1, `docs/PLAN.md` §2)을 수집 파이프라인 입력으로 검수 및 Notion 연동 확인 |
 | **T05** | MVP1 · 최수빈 | 2-a Notion API 수집·단건 URL/PDF 입력 | 12/08~12/09 | T02, T04 | `collector/` 수집 API | 지원 블록 Markdown 변환(특수 블록 평문 폴백) 및 URL·PDF 텍스트 추출 |
 | **T06** | MVP1 · 최수빈 | SourceVersion 불변 저장·content_hash 중복 차단 | 12/09~12/10 | T05 | DB 명세, 원문 적재 | 동일 URL/해시 재수집 차단, 수정 원문은 불변 새 버전과 `SourceChunk` 생성 |
 | **T07** | MVP1 · 최수빈 | 원문 목록·스냅샷 조회 API 완성 | 12/10~12/11 | T06 | 원문 조회 API | `source_chunk_id`로 수집 당시 스냅샷 2~3줄 발췌와 원본 URL 반환 |
@@ -26,14 +26,14 @@
 | **T12** | MVP1 · 김혜현 | Notion/URL 입력·프리셋 선택·Job 진행률 UI | 12/10~12/11 | T03, T09 | `frontend/` 온보딩·폴링 UI | 문서 수집 요청 → 2~3초 `job_id` 폴링 → 완료 시 3단 위키 자동 진입 |
 | **T13** | MVP1 · 통합(공동) | 1차 통합: 수집→컴파일→에디터·스니펫 E2E | 12/11 | T07, T10, T11, T12 | MVP 1 시연, 통합 체크 | Mock 제거 후 Notion/URL 수집→프리셋 컴파일→에디터 편집·출처 확인 통과 |
 | **T14** | MVP2 · 최수빈 | Google OAuth 로그인·JWT 및 수집 오류 재시도 | 12/14 | T13 | 인증 API, 오류 로그 | Google 로그인 연동(지연 시 데모 계정 유지), `NOTION_AUTH_ERROR` 및 재시도 처리 |
-| **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13 | `dags/` Dreaming 파이프라인 | 독립 함수 구현 후 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
-| **T16** | MVP2 · 김혜현 | ES Nori+dense_vector 색인·하이브리드 search_wiki | 12/11~12/14 | T10, T11 | `search_rag/` ES 모듈 | 위키 소제목 단위 임베딩·`reindex_wiki_page` 및 `search_wiki(query, top_k)` 완성 |
+| **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13 | `wiki/` Dreaming 서비스, `dags/` 래퍼 DAG | 독립 함수 구현 후 내부 HTTP 엔드포인트를 호출하는 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
+| **T16** | MVP2 · 김혜현 | ES Nori+dense_vector 색인·하이브리드 search_wiki | 12/11~12/14 | T10, T11 | `search_rag/` ES 모듈 | 위키 소제목 단위 임베딩·`reindex_wiki_page` 및 `search_wiki(query, top_k, mode)` 완성 |
 | **T17** | MVP2 · 김혜현 | RAG 챗봇 API·패널 및 브리핑·Diff·제안·스키마 UI | 12/14~12/15 | T16, T12 | `search_rag/` 챗봇, 검수 UI | 출처 기반 RAG 답변·출처 이동, 모닝 브리핑 카드, `diff2html` 롤백, 제안 수락 UI |
 | **T18** | MVP2 · 홍석진 | Proposal 수락·거절, Diff·롤백, 브리핑, 대화형 스키마 API | 12/15~12/16 | T15 | `wiki/` 검수·스키마 API | 기준 버전 검증 후 제안 수락(재색인 호출), 롤백, 브리핑 집계, LLM 대화 스키마 |
 | **T19** | MVP2 · 최수빈 | Notion 증분 수집(last_edited)·이미지 영구 저장 | 12/15 | T14 | 증분 수집 태스크 | 변경 페이지만 증분 수집해 Dreaming DAG에 공급, Notion 만료 이미지 로컬 영구 보관 |
 | **T20** | MVP2 · 공동 | 8GB 서버 시험 배포(HTTPS·ES 1~2GB·LocalExecutor) | 12/14~12/15 | T13 | HTTPS URL, 배포 가이드 | 원격 8GB 서버에서 로그인·수집·컴파일·ES 구동 및 메모리 점유율 1차 확인 |
 | **T21** | MVP2 · 통합(공동) | 2차 통합: Dreaming·검수·ES RAG 챗봇 E2E | 12/16 | T17, T18, T19, T20 | MVP 2 시연, 실연동 완료 | Dreaming→브리핑·Diff·Proposal 수락→ES 재색인→RAG 출처 이동 전 과정 통과 |
-| **T22** | MVP3 · 최수빈 | 2-b 토픽 자동 수집(뉴스·RSS·arXiv)·LLM 필터 & 단위테스트 | 12/16~12/17 | T19 | `collector/` Topic DAG, 단위테스트 | Topic 등록 API, 뉴스/RSS/arXiv 정기 수집 + LLM 관련도·신규성 필터링 및 테스트 증빙 |
+| **T22** | MVP3 · 최수빈 | 2-b 토픽 자동 수집(뉴스·RSS·arXiv)·LLM 필터 & 단위테스트 | 12/16~12/17 | T19 | `collector/` 토픽 수집 서비스·내부 엔드포인트, 단위테스트 | Topic 등록 API, 뉴스/RSS/arXiv 정기 수집 + LLM 관련도·신규성 필터링 및 테스트 증빙 |
 | **T23** | MVP3 · 홍석진 | 이슈 타임라인 API·자율수집 Dreaming 연결 & 단위테스트 | 12/16~12/17 | T18 | `wiki/` 타임라인 API, 단위테스트 | `WikiVersion` 기반 타임라인 API, 토픽 통과 문서 Dreaming 자동 연결 및 테스트 증빙 |
 | **T24** | MVP3 · 김혜현 | 토픽·타임라인 UI, 10문항 검색 비교 평가 & 화면 증빙 | 12/16~12/17 | T17 | 타임라인 UI, 검색 비교표 | 토픽 등록·이슈 변천사 타임라인 구현, 10문항 키워드 vs 벡터 vs 하이브리드 Hit@3 측정 |
 | **T25** | MVP3 · 통합(공동) | 기능 동결·최종 E2E 통합 및 회귀 점검 | 12/18 | T21, T22, T23, T24 | 종합테스트 결과(IT01~09) | 12/18 기능 동결, HTTPS 실서버에서 MVP 1~3 전체 시연 시나리오 무오류 확인 |

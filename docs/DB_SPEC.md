@@ -1,13 +1,13 @@
 # DB 명세서 (`docs/DB_SPEC.md`)
 
 > 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`6. DB모델링`, `7. DB명세서` 기준)
-> PostgreSQL 16 단일 진실 공급원(SoT) **총 11개 테이블** 명세입니다. Day 1(T02)에 홍석진(팀원 2)이 `backend/wiki/models.py`로 확정합니다.
+> PostgreSQL 16 단일 진실 공급원(SoT) **총 11개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
 
 ## 공통 DB 규칙
 - **PK**: 전 테이블 `UUID`
 - **시간**: 전 테이블 `TIMESTAMPTZ` (UTC 저장/전송, 프론트엔드만 KST 변환)
 - **불변 테이블**: `source_version`, `wiki_version`은 절대 `UPDATE` 금지 (변경 시 항상 새 `version_no` 추가)
-- **Elasticsearch 별도 관리**: 최신 `wiki_page` 소제목(H2/H3) 단위 텍스트(Nori) + 임베딩 벡터(`dense_vector`) 인덱스는 `docs/contracts/` 매핑 JSON으로 관리
+- **Elasticsearch 별도 관리**: 최신 `wiki_page` 소제목(H2/H3) 단위 텍스트(Nori) + 임베딩 벡터(`dense_vector`) 인덱스 필드는 `docs/SPEC.md` §6.2, 매핑 JSON은 `docs/contracts/`로 관리
 
 ---
 
