@@ -1,7 +1,23 @@
-"""search_rag 앱 DB 모델 정의 예정 위치 (Day 1 T02 확정).
+"""search_rag 앱 DB 모델 (ChatLog)."""
 
-11개 테이블 중 아래 1개를 이 앱에 둔다. 컬럼·제약조건은 `docs/DB_SPEC.md`,
-앱별 배치는 `docs/SPEC.md` §6.1 기준 (PK: UUID, 시간: UTC TIMESTAMPTZ).
+import uuid
 
-11. chat_log - RAG 챗봇 질문/답변 기록 (keyword | vector | hybrid)
-"""
+from django.db import models
+
+
+class ChatLog(models.Model):
+    class RetrievalMode(models.TextChoices):
+        KEYWORD = "keyword", "keyword"
+        VECTOR = "vector", "vector"
+        HYBRID = "hybrid", "hybrid"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    question = models.TextField()
+    answer = models.TextField(null=True, blank=True)
+    citations_json = models.JSONField(null=True, blank=True)
+    retrieval_mode = models.CharField(max_length=16, choices=RetrievalMode.choices)
+    latency_ms = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chat_log"

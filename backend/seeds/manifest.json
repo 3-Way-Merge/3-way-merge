@@ -1,0 +1,57 @@
+{
+  "timestamp": "2026-12-07T09:00:00Z",
+  "sources": [
+    {
+      "order": 1,
+      "file": "01-initial-rag-notes.md",
+      "role": "초기",
+      "source_type": "notion",
+      "external_id": "a0000000000040008000000000000001",
+      "title": "RAG 스터디 노트",
+      "original_url": "https://example.com/notion/a0000000000040008000000000000001"
+    },
+    {
+      "order": 2,
+      "file": "02-initial-search-notes.md",
+      "role": "초기",
+      "source_type": "notion",
+      "external_id": "a0000000000040008000000000000002",
+      "title": "검색 기법 정리: BM25와 벡터 검색",
+      "original_url": "https://example.com/notion/a0000000000040008000000000000002"
+    },
+    {
+      "order": 3,
+      "file": "03-reinforce-hybrid-rrf.md",
+      "role": "보강",
+      "source_type": "url",
+      "external_id": "https://example.com/articles/hybrid-search-rrf",
+      "title": "하이브리드 검색에서 RRF를 쓰는 이유",
+      "original_url": "https://example.com/articles/hybrid-search-rrf"
+    },
+    {
+      "order": 4,
+      "file": "04-conflict-chunk-size.md",
+      "role": "충돌",
+      "source_type": "url",
+      "external_id": "https://example.com/articles/chunk-size-revisited",
+      "title": "청크 크기 권장값을 다시 본다",
+      "original_url": "https://example.com/articles/chunk-size-revisited"
+    },
+    {
+      "order": 5,
+      "file": "05-noise-cafe-review.md",
+      "role": "노이즈",
+      "source_type": "url",
+      "external_id": "https://example.com/blog/seongsu-cafe-review",
+      "title": "성수동 카페 방문 후기",
+      "original_url": "https://example.com/blog/seongsu-cafe-review"
+    }
+  ],
+  "wiki": [
+    "rag",
+    "embedding",
+    "bm25",
+    "hybrid-search",
+    "chunking"
+  ]
+}

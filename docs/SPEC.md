@@ -17,7 +17,7 @@
 | **FR-05** | MVP 1 | P0 | 프리셋 스키마 선택 | 기본 프리셋 3종(이슈 브리핑, 논문 리서치, 개념 위키) `WikiSchema` 시드 및 선택 API | 선택한 프리셋 목차·분류 규칙대로 위키 생성 |
 | **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·목차·질문 보존 규칙을 커스텀 `WikiSchema` JSON으로 생성·수정 (미리보기 후 revision 저장) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
 | **FR-07** | MVP 1 | P0 | 비동기 LLM 컴파일·출처 검증 | `202 Accepted` + `job_id`(2~3초 폴링), `source_chunk_id`·`quote_text` 코드 검증, 모의 LLM 스위치 | 없는 출처 ID나 틀린 인용문 반영 차단 및 이전 승인본 유지 |
-| **FR-08** | MVP 1 | P2 | 내부 링크 자동 연결 | 기존 `WikiPage` 제목 사전 매칭 후 `[[문서명]]` 마크다운 내부 링크 렌더링 | 본문 `[[개념명]]` 클릭 시 해당 위키 문서 이동 |
+| **FR-08** | MVP 1 | P2 | 내부 링크 자동 연결 | 기존 `WikiPage` 제목 사전 매칭 후 `[[slug\|표시제목]]` 내부 링크로 저장·렌더링 (표시제목 생략 시 `[[slug]]`) | 본문 `[[slug\|표시제목]]` 클릭 시 `slug`의 위키 문서 이동 |
 | **FR-09** | MVP 1 | P0 | 3단 위키 워크스페이스 | 좌측(목록·승인대기 배지), 중앙(뷰어·편집기·Diff), 우측(출처 스니펫·챗봇) 3단 UI | 3단 레이아웃 문서 전환 및 패널 동작 오류 없음 |
 | **FR-10** | MVP 1 | P1 | 출처 인라인 스니펫 미리보기 | 위키 문장 `[1]` 클릭 시 수집 당시 불변 `SourceChunk` 2~3줄 발췌문과 `original_url` 팝오버 표시 | 정확한 날짜의 발췌 스니펫과 원본 링크 확인 |
 | **FR-11** | MVP 1 | P0 | 웹 마크다운 에디터·수정 보호 | 기성 마크다운 에디터(Toast UI/TipTap) 편집·저장, 새 `WikiVersion` 생성, `user_edited=True`, `base_version_no` 불일치 `409` | 직접 수정 후 `user_edited` 활성화 및 자동 덮어쓰기 차단 |
@@ -161,21 +161,23 @@
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/google/` | Google OAuth 코드 검증 및 JWT 발급 | MVP 2 (MVP 1은 `DEV_BYPASS_AUTH`) |
 | `POST` | `/api/sources/notion/` | Notion 토큰·페이지 등록 및 수집 시작 | `202` + `job_id` |
-| `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | `content_hash` 중복 시 `409` |
+| `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | `content_hash` 중복 시 `409`, PDF는 `multipart/form-data`로 보내고 폼 필드는 `source_type="pdf"`, `title`, `file` |
 | `GET` | `/api/sources/` | 수집된 원문 목록 조회 | |
 | `GET` | `/api/chunks/{chunk_id}/` | 출처 `[1]` 팝오버용 원문 스니펫·원본 URL 조회 | |
-| `GET/POST/DELETE` | `/api/topics/` | 관심 토픽 등록·목록·삭제 | MVP 3 |
+| `GET/POST` | `/api/topics/` | 관심 토픽 목록 조회·등록 | MVP 3 |
+| `DELETE` | `/api/topics/{topic_id}/` | 관심 토픽 삭제 | MVP 3 |
 | `POST` | `/api/internal/topics/collect/` | Airflow 전용 토픽 자율 수집 트리거 | `X-Internal-Token` 필수 |
 
 ### 7.2 스키마 · 컴파일 · 위키 · Dreaming (`wiki/`)
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
-| `GET/POST` | `/api/schemas/` | 프리셋 스키마 조회 및 선택 | |
+| `GET` | `/api/schemas/` | 스키마 목록 조회 | |
+| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` |
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
 | `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | |
-| `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`, 저장 시 `user_edited=True` + 재색인 |
+| `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
 | `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3 |
 | `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인 |
 | `GET` | `/api/proposals/` | 승인 대기 제안 목록 | |
@@ -199,11 +201,11 @@
   "title": "SQL JOIN 정리",
   "slug": "sql-join",
   "change_summary": "LEFT JOIN 개념과 NULL 처리 예제 추가",
-  "body_md": "## LEFT JOIN\n왼쪽 테이블의 모든 행을 유지합니다.[1]",
+  "body_md": "## LEFT JOIN\n왼쪽 테이블의 모든 행을 유지하고, 매칭되지 않은 값은 [[sql-null|NULL 처리]] 규칙을 따릅니다.[1]",
   "sentences": [
     {
       "sentence_id": "s1",
-      "text": "왼쪽 테이블의 모든 행을 유지합니다.",
+      "text": "왼쪽 테이블의 모든 행을 유지하고, 매칭되지 않은 값은 [[sql-null|NULL 처리]] 규칙을 따릅니다.",
       "citations": [
         {
           "source_chunk_id": "uuid-of-source-chunk",
@@ -211,9 +213,12 @@
         }
       ]
     }
-  ]
+  ],
+  "metadata": {}
 }
 ```
+- **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 문서 제목이 바뀌어도 링크가 깨지지 않게 하기 위함입니다. slug는 영문 소문자·숫자 묶음을 하이픈 하나씩으로 이은 문자열입니다(`^[a-z0-9]+(-[a-z0-9]+)*$`, 예: `rag`, `hybrid-search`). 표시제목은 비어 있지 않아야 하며 `[`, `]`, `|`, 줄바꿈을 쓰지 않습니다.
+- **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 빈 객체 `{}`입니다. API 토큰 등 자격 정보는 넣지 않습니다.
 
 ### 8.2 Dreaming 자동 반영 vs Proposal 분기 기준
 - **자동 반영 (새 `WikiVersion` 생성 + `reindex_wiki_page`)**:

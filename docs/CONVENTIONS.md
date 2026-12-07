@@ -72,6 +72,18 @@
     "detail": {}
   }
   ```
+  - 위키 편집 저장(`PUT /api/wiki/pages/{page_id}/`)의 `VERSION_CONFLICT`는 `detail`에 현재 버전 번호(`current_version_no`), 최신 버전 ID(`latest_version_id`), 최신 본문(`latest_body_md`)을 싣습니다. 세 값은 응답 시점의 현재 `WikiVersion` 하나에서 나옵니다(그 버전의 `version_no`, `id`, `body_md`). 위 공통 예시는 형식만 보인 것이며, 정해진 필드가 없는 에러 코드의 `detail`은 빈 객체 `{}`입니다.
+    ```json
+    {
+      "error_code": "VERSION_CONFLICT",
+      "message": "기준 버전이 최신이 아닙니다. 새로고침 후 다시 시도하세요.",
+      "detail": {
+        "current_version_no": 3,
+        "latest_version_id": "uuid-of-latest-wiki-version",
+        "latest_body_md": "## 최신 서버 본문..."
+      }
+    }
+    ```
   - 주요 에러 코드 예시: `UNAUTHORIZED` (401), `NOTION_AUTH_ERROR` (502/400), `DUPLICATE_SOURCE` (409), `VERSION_CONFLICT` (409), `CITATION_VERIFICATION_FAILED` (422)
 
 ### 시간 · 식별자 · DB 규칙
