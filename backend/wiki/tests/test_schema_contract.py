@@ -1,8 +1,9 @@
+import uuid
 from datetime import UTC, datetime
 
 import pytest
 from django.apps import apps
-from django.db import connection
+from django.db import DatabaseError, connection, transaction
 
 NOW = datetime(2026, 12, 7, tzinfo=UTC)
 
@@ -219,6 +220,66 @@ def test_immutable_version_rejects_resave(create):
     with pytest.raises(ValueError):
         version.save()
     assert type(version).objects.get(pk=version.pk).body_md == "원본"
+
+
+CREATE_VERSIONS = pytest.mark.parametrize(
+    "create", [_create_source_version, _create_wiki_version], ids=["source_version", "wiki_version"]
+)
+
+
+def _rebuild(version, **overrides):
+    # 저장된 행과 같은 PK·필드로 새로 만든 인스턴스(_state.adding이 참)
+    fields = {f.attname: getattr(version, f.attname) for f in version._meta.concrete_fields}
+    return type(version)(**{**fields, "body_md": "수정", **overrides})
+
+
+@pytest.mark.django_db
+@CREATE_VERSIONS
+@pytest.mark.parametrize(
+    "save_kwargs",
+    [
+        {"force_update": True, "update_fields": ["body_md"]},
+        {"force_update": True},
+        {"update_fields": ["body_md"]},
+    ],
+    ids=["force_update+update_fields", "force_update", "update_fields"],
+)
+def test_immutable_version_rejects_forced_update_of_rebuilt_instance(create, save_kwargs):
+    version = create()
+    with pytest.raises(ValueError):
+        _rebuild(version).save(**save_kwargs)
+    assert type(version).objects.get(pk=version.pk).body_md == "원본"
+
+
+@pytest.mark.django_db
+@CREATE_VERSIONS
+def test_immutable_version_rebuilt_instance_plain_save_fails_without_overwrite(create):
+    version = create()
+    with pytest.raises((ValueError, DatabaseError)), transaction.atomic():
+        _rebuild(version).save()
+    assert type(version).objects.get(pk=version.pk).body_md == "원본"
+
+
+@pytest.mark.django_db
+@CREATE_VERSIONS
+def test_immutable_version_reloaded_instance_rejects_update_fields(create):
+    version = create()
+    reloaded = type(version).objects.get(pk=version.pk)
+    reloaded.body_md = "수정"
+    with pytest.raises(ValueError):
+        reloaded.save(update_fields=["body_md"])
+    assert type(version).objects.get(pk=version.pk).body_md == "원본"
+
+
+@pytest.mark.django_db
+@CREATE_VERSIONS
+def test_immutable_version_allows_inserting_new_instance(create):
+    version = create()
+    overrides = {"id": uuid.uuid4(), "version_no": 2}
+    if hasattr(version, "content_hash"):
+        overrides["content_hash"] = "1" * 64
+    _rebuild(version, **overrides).save()
+    assert type(version).objects.get(pk=overrides["id"]).body_md == "수정"
 
 
 @pytest.mark.django_db
