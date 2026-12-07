@@ -83,6 +83,7 @@
 | `sentences_json` | `JSONB` | NO | - | 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수 |
 | `change_summary` | `TEXT` | YES | - | 변경 요약 (모닝 브리핑·이슈 타임라인 표시) |
 | `author_type` | `VARCHAR(16)` | NO | - | `llm`, `user`, `proposal_accept`, `rollback` |
+| `metadata_json` | `JSONB` | NO | - | 기본 `{}`. 태그·추출 링크·미해소 질문(`open_questions`) 등 확장 속성 슬롯 (**API 토큰 등 자격정보 절대 제외**). MVP 1~3에서는 빈 객체. `source_version.metadata_json`과 이름을 맞춤 |
 | `created_at` | `TIMESTAMPTZ` | NO | - | 버전 생성 시각 (UTC) |
 
 ## 8. `wiki_citation` *(문장-원문 출처 매핑)*
