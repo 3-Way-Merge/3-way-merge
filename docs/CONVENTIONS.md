@@ -72,7 +72,7 @@
     "detail": {}
   }
   ```
-  - 위키 편집 저장(`PUT /api/wiki/pages/{page_id}/`)의 `VERSION_CONFLICT`는 `detail`에 현재 버전 번호(`current_version_no`), 최신 버전 ID(`latest_version_id`), 최신 본문(`latest_body_md`)을 싣습니다. 위 공통 예시는 형식만 보인 것이며, 정해진 필드가 없는 에러 코드의 `detail`은 빈 객체 `{}`입니다.
+  - 위키 편집 저장(`PUT /api/wiki/pages/{page_id}/`)의 `VERSION_CONFLICT`는 `detail`에 현재 버전 번호(`current_version_no`), 최신 버전 ID(`latest_version_id`), 최신 본문(`latest_body_md`)을 싣습니다. 세 값은 응답 시점의 현재 `WikiVersion` 하나에서 나옵니다(그 버전의 `version_no`, `id`, `body_md`). 위 공통 예시는 형식만 보인 것이며, 정해진 필드가 없는 에러 코드의 `detail`은 빈 객체 `{}`입니다.
     ```json
     {
       "error_code": "VERSION_CONFLICT",
