@@ -62,13 +62,14 @@
 
 ## 5. Post-MVP 확장 계획 (SilverBullet.md 벤치마킹 기반)
 
-> 2주 MVP 1~3 완료·동결(12/18) 이후 고도화 단계에서 검토·추진할 확장 계획입니다. 현재 단계에서는 파트 분배 및 기존 DB/API 계약 변경을 포함하지 않으며, 실제 착수 시 `docs/SPEC.md`·`docs/DB_SPEC.md` 등 명세를 먼저 갱신합니다.
+> 2주 MVP 1~3 완료·동결(12/18) 이후 고도화 단계에서 검토·추진할 확장 계획입니다. §5.2의 백로그는 파트 분배 및 기존 DB/API 계약 변경을 포함하지 않으며, 실제 착수 시 `docs/SPEC.md`·`docs/DB_SPEC.md` 등 명세를 먼저 갱신합니다. 예외로 §5.1의 확장 슬롯 3가지는 Day 1 계약 잠금(T02)에서 이미 명세에 반영했습니다.
 
-### 5.1 MVP 구현 시 참고할 확장성 메모 (계약 미변경 · 선택 참고)
-향후 Post-MVP 기능을 붙일 때 불변 이력(`wiki_version`) 재컴파일이나 대규모 리팩터링 비용을 줄이기 위한 설계 참고 사항입니다.
-- **내부 링크 표기 규약**: `FR-08`의 `[[...]]` 링크를 문서 제목 문자열 대신 `[[slug|표시제목]]`(또는 `[[slug]]`) 형태로 일관되게 기록하면, 추후 제목 변경·역링크 추출·Transclusion 확장이 수월해진다.
-- **구조화 메타데이터 확장 여지**: `wiki_version`에 Frontmatter 성격의 메타데이터(태그, 추출 링크, 미해소 질문 `open_questions` 등)를 담을 `metadata_json (JSONB)` 슬롯 필요 여부를 추후 스키마 개정 시 검토한다.
-- **충돌 응답 및 중앙 패널 구조**: `409 VERSION_CONFLICT` 응답의 `detail`에 최신 버전 정보를 싣거나, 3단 워크스페이스 중앙 패널을 가상 뷰(`page | briefing | proposals | timeline`) 전환 구조로 열어두면 충돌 Diff 병합과 통합 탐색 뷰 확장이 쉬워진다.
+### 5.1 Day 1 계약에 반영한 확장 슬롯
+향후 Post-MVP 기능을 붙일 때 불변 이력(`wiki_version`) 재컴파일이나 대규모 리팩터링 비용을 줄이기 위해 Day 1 계약에 미리 반영한 자리입니다. 상세는 각 기준 문서를 따릅니다.
+- **내부 링크 표기 규약**: `FR-08`의 내부 링크는 문서 제목 문자열 대신 `[[slug|표시제목]]`(표시제목 생략 시 `[[slug]]`)으로 저장한다. 제목 변경·역링크 추출·Transclusion 확장 시 기존 본문을 다시 컴파일하지 않아도 된다. 기준: `docs/SPEC.md` `FR-08`, §8.1.
+- **구조화 메타데이터 슬롯**: `wiki_version.metadata_json`(`JSONB`, Null 불허, 기본 `{}`)에 태그, 추출 링크, 미해소 질문(`open_questions`) 등을 담는다. MVP 1~3에서 저장하는 값은 `{}`이며 자격 정보를 넣지 않는다. 기준: `docs/DB_SPEC.md` §7, `docs/SPEC.md` §8.1(컴파일 출력의 선택 필드 `metadata`).
+- **편집 충돌 응답**: 편집 저장의 `409 VERSION_CONFLICT` 응답 `detail`에 `current_version_no`, `latest_version_id`, `latest_body_md`를 싣는다. 충돌 Diff 병합 UI를 붙일 때 응답 형식을 바꾸지 않아도 된다. 기준: `docs/CONVENTIONS.md` §3, `docs/SPEC.md` §7.2.
+- **중앙 패널 구조 (프론트엔드 설계 참고, API 계약 아님)**: 3단 워크스페이스 중앙 패널을 가상 뷰(`page | briefing | proposals | timeline`) 전환 구조로 열어두면 통합 탐색 뷰 확장이 쉬워진다.
 
 ### 5.2 Post-MVP 기능 백로그 (파트 미배정)
 1. **역링크(Backlinks / Linked Mentions)**: 현재 위키 문서를 `[[...]]`로 참조하는 다른 위키 문서 목록을 자동 집계해 문서 하단 또는 우측 패널에 표시한다(`docs/WBS.md` 보류 항목 `O04` 연계).
