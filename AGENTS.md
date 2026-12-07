@@ -19,7 +19,7 @@
 | `docs/SPEC.md` §4 | 종합테스트 `IT01~09`, 10문항 검색 평가 기준(`Hit@3`, 할루시네이션 차단) | 통합 시나리오·검색 평가를 다룰 때 |
 | `docs/SPEC.md` §5 | 시스템 아키텍처 그림, Notion 파싱 범위, 모델 환경변수(`LLM_MODEL` 등), 내부 엔드포인트 인증(`X-Internal-Token`) | 구성 요소 간 호출 방향이나 환경변수를 확인할 때 |
 | `docs/SPEC.md` §6 | 앱별 모델 배치(§6.1), Elasticsearch `wiki_sections` 인덱스 필드(§6.2) | 모델을 어느 앱에 둘지, ES 문서 필드명을 확인할 때 |
-| `docs/SPEC.md` §7 | REST API 엔드포인트 표: `collector`(§7.1), `wiki`·내부 엔드포인트(§7.2), `search_rag`(§7.3) | API를 구현하거나 호출할 때 |
+| `docs/SPEC.md` §7 | REST API 엔드포인트 표: `collector`·토픽 수집 내부 엔드포인트(§7.1), `wiki`·Dreaming 내부 엔드포인트(§7.2), `search_rag`(§7.3) | API를 구현하거나 호출할 때 |
 | `docs/SPEC.md` §8 | 컴파일 출력 JSON 포맷(§8.1), Dreaming 자동 반영 vs `Proposal` 분기 기준(§8.2) | LLM 입출력·Dreaming을 구현할 때 |
 | `docs/DB_SPEC.md` | 공통 DB 규칙(PK `UUID`, UTC, 불변 테이블)과 PostgreSQL 11개 테이블(§1~11)의 컬럼·타입·Null·Key·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
 | `docs/WBS.md` | 필수 작업 `T01~T27`, 선택·Plan B 작업 `O01~O05`의 담당자·기간·선행작업·완료 기준 | 사용자가 작업 ID를 언급하거나 브랜치명을 지을 때 |
@@ -115,7 +115,7 @@
 2. **`frontend/` ↔ `backend/` 경계**
    - 엔드포인트 경로·메서드는 `docs/SPEC.md` §7, 요청/응답 예시는 `docs/contracts/`가 기준입니다.
    - 프론트엔드는 `VITE_USE_MOCK_API=true`로 선행 개발하고 통합일에 실 API로 전환합니다.
-3. **Airflow ↔ 백엔드 경계**: §3의 내부 엔드포인트(`/api/internal/dreaming/run/`, `/api/internal/topics/collect/`)만 사용합니다.
+3. **Airflow ↔ 백엔드 경계**: §3의 내부 엔드포인트만 사용합니다. `/api/internal/dreaming/run/`은 `wiki/`(홍석진)가, `/api/internal/topics/collect/`는 `collector/`(최수빈)가 로직과 함께 구현합니다. 두 엔드포인트를 호출하는 `backend/dags/`의 래퍼 DAG는 홍석진이 연결합니다.
 
 ---
 

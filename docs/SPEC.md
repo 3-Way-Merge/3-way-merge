@@ -165,6 +165,7 @@
 | `GET` | `/api/sources/` | 수집된 원문 목록 조회 | |
 | `GET` | `/api/chunks/{chunk_id}/` | 출처 `[1]` 팝오버용 원문 스니펫·원본 URL 조회 | |
 | `GET/POST/DELETE` | `/api/topics/` | 관심 토픽 등록·목록·삭제 | MVP 3 |
+| `POST` | `/api/internal/topics/collect/` | Airflow 전용 토픽 자율 수집 트리거 | `X-Internal-Token` 필수 |
 
 ### 7.2 스키마 · 컴파일 · 위키 · Dreaming (`wiki/`)
 | Method | Endpoint | 설명 | 비고 |
@@ -181,7 +182,6 @@
 | `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전 + 재색인 |
 | `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | `Job.result_summary` 기반 |
 | `POST` | `/api/internal/dreaming/run/` | Airflow 전용 Dreaming 실행 트리거 | `X-Internal-Token` 필수 |
-| `POST` | `/api/internal/topics/collect/` | Airflow 전용 토픽 자율 수집 트리거 | `X-Internal-Token` 필수 |
 
 ### 7.3 검색 및 RAG 챗봇 (`search_rag/`)
 | Method | Endpoint | 설명 | 비고 |
