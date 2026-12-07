@@ -20,10 +20,18 @@ scripts:
       fi
     fi
 
-    # 백엔드: Python 3.11 이상 (backend/pyproject.toml)
-    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
-      { echo "Python 3.11 이상이 필요합니다: $(python3 --version)" >&2; exit 1; }
-    python3 -m venv backend/.venv
+    # 백엔드: Python 3.11~3.14 (backend/pyproject.toml, Django 5.2의 공식 지원 범위)
+    # python3가 범위 밖이면 설치된 python3.x 가운데 범위 안의 것을 쓴다
+    py=
+    for c in python3 python3.14 python3.13 python3.12 python3.11; do
+      if "$c" -c 'import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 14))' 2>/dev/null; then
+        py=$c
+        break
+      fi
+    done
+    [ -n "$py" ] ||
+      { echo "Python 3.11~3.14가 필요합니다: $(python3 --version 2>&1)" >&2; exit 1; }
+    "$py" -m venv backend/.venv
     backend/.venv/bin/pip install --quiet -r backend/requirements.txt
 
     # 프론트엔드: lockfile이 있으면 그대로 설치한다

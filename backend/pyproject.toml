@@ -2,7 +2,7 @@
 name = "llm-wiki-backend"
 version = "0.1.0"
 description = "Universal LLM Wiki & Dreaming Backend (Django REST Framework)"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.15"
 
 [tool.ruff]
 line-length = 100

@@ -16,7 +16,7 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 
 ## 기술 스택
 - **Frontend**: Vue 3, Vite, Pinia, Vue Router
-- **Backend**: Python 3.11+, Django, Django REST Framework
+- **Backend**: Python 3.11~3.14, Django, Django REST Framework
 - **Database (SoT)**: PostgreSQL 16
 - **Search / Vector**: Elasticsearch 8 (단일 노드, Nori + `dense_vector`, JVM 1~2GB)
 - **Batch / Scheduler**: Apache Airflow (`LocalExecutor`)
@@ -81,7 +81,7 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 3. 처음 만들 때 Orca가 `orca.yaml` 실행을 승인할지 묻습니다. 승인하면 아래가 자동으로 실행됩니다.
    - 명명 규칙 훅 켜기 (`git config core.hooksPath .githooks`)
    - `.env` 준비 (기본 체크아웃의 `.env`를 복사, 없으면 `.env.example`에서 생성)
-   - `backend/.venv` 생성과 `backend/requirements.txt` 설치 (Python 3.11 이상 필요)
+   - `backend/.venv` 생성과 `backend/requirements.txt` 설치 (Python 3.11~3.14 필요. `python3`가 범위 밖이면 설치된 `python3.11`~`python3.14`를 찾아 씁니다)
    - `frontend/` 의존성 설치
 4. `orca.yaml`의 공용 명령(`infra up`, `infra down`, `lint`, `test`, `frontend dev`)으로 같은 방식으로 실행합니다.
 
