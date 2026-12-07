@@ -218,7 +218,7 @@
 }
 ```
 - **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 문서 제목이 바뀌어도 링크가 깨지지 않게 하기 위함입니다.
-- **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. MVP 1~3에서는 빈 객체 `{}`여도 검증을 통과합니다.
+- **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 빈 객체 `{}`입니다. API 토큰 등 자격 정보는 넣지 않습니다.
 
 ### 8.2 Dreaming 자동 반영 vs Proposal 분기 기준
 - **자동 반영 (새 `WikiVersion` 생성 + `reindex_wiki_page`)**:
