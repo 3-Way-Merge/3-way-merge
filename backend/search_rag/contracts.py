@@ -1,7 +1,8 @@
 """Day 1 공용 함수 계약 스텁 (홍석진 ↔ 김혜현 경계).
 
 규칙:
-- `wiki/`와 `dags/`는 Elasticsearch 클라이언트에 직접 접근하지 않고 이 모듈의 함수만 호출한다.
+- `wiki/`는 Elasticsearch 클라이언트에 직접 접근하지 않고 이 모듈의 함수만 호출한다.
+- `dags/`는 내부 HTTP 엔드포인트만 호출하므로 이 모듈을 import하지 않는다.
 - 8GB 서버 OOM 시 Plan B(`pgvector`)로 전환하더라도 아래 시그니처는 유지한다.
 - 반환 필드명은 ES `wiki_sections` 인덱스 매핑(`docs/SPEC.md` §6.2)과 같다.
 """
