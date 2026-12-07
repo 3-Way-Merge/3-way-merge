@@ -1,3 +1,4 @@
+import copy
 import json
 import pathlib
 import re
@@ -119,14 +120,35 @@ def test_wiki_body_has_two_h2_and_links_another_seed_wiki(slug):
     assert set(VALID_LINK.findall(body)) & (set(WIKI_TITLES) - {slug})
 
 
+def _string_values(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for child in value.values():
+            yield from _string_values(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _string_values(child)
+
+
+def _bad_wiki_links(wiki):
+    """위키 JSON의 모든 문자열에서 잘못된 링크와 자기·시드 밖 slug 링크를 모은다."""
+    texts = list(_string_values(wiki))
+    other_slugs = set(WIKI_TITLES) - {wiki["slug"]}
+    linked = {link for t in texts for link in VALID_LINK.findall(t)}
+    return [t for t in texts if not _links_are_valid(t)] + sorted(linked - other_slugs)
+
+
 @pytest.mark.parametrize("slug", WIKI_TITLES)
 def test_wiki_links_use_slug_of_another_seed_wiki(slug):
-    wiki = _wiki(slug)
-    texts = [wiki["body_md"], *(s["text"] for s in wiki["sentences"])]
-    assert [t for t in texts if not _links_are_valid(t)] == []
-    other_slugs = set(WIKI_TITLES) - {slug}
-    linked = {link for t in texts for link in VALID_LINK.findall(t)}
-    assert linked <= other_slugs
+    assert _bad_wiki_links(_wiki(slug)) == []
+
+
+@pytest.mark.parametrize("bad_link", ["[[rag]]", "[[RAG (검색 증강 생성)]]", "[[unknown]]"])
+def test_wiki_link_check_rejects_bad_link_in_change_summary(bad_link):
+    wiki = copy.deepcopy(_wiki("rag"))
+    wiki["change_summary"] += f" {bad_link}"
+    assert _bad_wiki_links(wiki)
 
 
 @pytest.mark.parametrize("slug", WIKI_TITLES)
