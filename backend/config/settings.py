@@ -1,0 +1,105 @@
+"""Django settings for the Universal LLM Wiki & Dreaming backend."""
+
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR.parent / ".env", override=False)
+
+
+def _parse_bool(name: str) -> bool:
+    return os.environ.get(name, "") == "true"
+
+
+def _parse_csv(name: str) -> list[str]:
+    raw = os.environ.get(name, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY.strip():
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY environment variable must be set and non-empty.")
+
+DEBUG = _parse_bool("DJANGO_DEBUG")
+ALLOWED_HOSTS = _parse_csv("DJANGO_ALLOWED_HOSTS")
+CORS_ALLOWED_ORIGINS = _parse_csv("CORS_ALLOWED_ORIGINS")
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "drf_spectacular",
+    "corsheaders",
+    "collector",
+    "wiki",
+    "search_rag",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.common.CommonMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "llm_wiki"),
+        "USER": os.environ.get("POSTGRES_USER", "llm_wiki"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+        "HOST": os.environ.get("POSTGRES_HOST", "postgres"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+    }
+}
+
+TIME_ZONE = "UTC"
+USE_TZ = True
+
+STATIC_URL = "static/"
+FIXTURE_DIRS = [BASE_DIR / "seeds"]
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 50,
+}
+
+USE_MOCK_LLM = _parse_bool("USE_MOCK_LLM")
+DEV_BYPASS_AUTH = _parse_bool("DEV_BYPASS_AUTH")
+
+INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN", "")
+FERNET_KEY = os.environ.get("FERNET_KEY", "")
+
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
+LLM_LIGHT_MODEL = os.environ.get("LLM_LIGHT_MODEL", "gpt-4o-mini")
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "text-embedding-3-small")
+EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "1536"))
+
+SEARCH_BACKEND = os.environ.get("SEARCH_BACKEND", "elasticsearch")
+ES_URL = os.environ.get("ES_URL", "http://elasticsearch:9200")
+ES_INDEX_NAME = os.environ.get("ES_INDEX_NAME", "wiki_sections")
+
+LOCAL_MEDIA_ROOT = os.environ.get("LOCAL_MEDIA_ROOT", "./backend/media")
