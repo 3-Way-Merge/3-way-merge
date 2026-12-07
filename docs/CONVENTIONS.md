@@ -50,7 +50,7 @@
 
 ### URL & JSON 네이밍
 - API Prefix: `/api/`
-- 리소스 경로: `docs/TECH_SPEC.md` §3의 엔드포인트 표가 기준입니다 (예: `/api/wiki/pages/`, `/api/sources/`, `/api/proposals/`). 새 경로는 소문자 복수형으로 짓고 끝에 `/`를 붙이며, 표에 먼저 추가합니다.
+- 리소스 경로: `docs/SPEC.md` §7의 엔드포인트 표가 기준입니다 (예: `/api/wiki/pages/`, `/api/sources/`, `/api/proposals/`). 새 경로는 소문자 복수형으로 짓고 끝에 `/`를 붙이며, 표에 먼저 추가합니다.
 - JSON 필드명: 요청·응답 모두 **`snake_case`** 통일
 
 ### 표준 응답 / 에러 포맷

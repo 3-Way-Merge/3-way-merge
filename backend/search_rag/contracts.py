@@ -3,7 +3,7 @@
 규칙:
 - `wiki/`와 `dags/`는 Elasticsearch 클라이언트에 직접 접근하지 않고 이 모듈의 함수만 호출한다.
 - 8GB 서버 OOM 시 Plan B(`pgvector`)로 전환하더라도 아래 시그니처는 유지한다.
-- 반환 필드명은 ES `wiki_sections` 인덱스 매핑(`docs/TECH_SPEC.md` §2.2)과 같다.
+- 반환 필드명은 ES `wiki_sections` 인덱스 매핑(`docs/SPEC.md` §6.2)과 같다.
 """
 
 from typing import Any, Literal

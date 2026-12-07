@@ -46,10 +46,9 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 ├── README.md                   # [공동] 프로젝트 안내 및 폴더 소유권
 ├── .env.example                # [공동] 환경변수 템플릿
 ├── docs/
-│   ├── TECH_SPEC.md            # [공동] 아키텍처 · 앱별 모델 배치 · REST API · LLM 출력 · Dreaming 정책
 │   ├── PLAN.md                 # [공동] 마일스톤 · 역할별 MVP 계획 · 통합 체크포인트 · Plan B
 │   ├── WBS.md                  # [공동] T01~T27 · O01~O05 작업 목록 및 완료 기준
-│   ├── SPEC.md                 # [공동] FR-01~20 요구사항 · F01~17 기능 · 테스트 명세
+│   ├── SPEC.md                 # [공동] 요구사항 · 기능 · 테스트 + 아키텍처 · REST API · LLM 출력 · Dreaming 정책
 │   ├── DB_SPEC.md              # [공동] PostgreSQL 11개 테이블 스키마 명세
 │   ├── CONVENTIONS.md          # [공동] Git, 코드 스타일, API, DB 컨벤션
 │   └── contracts/              # [공동] Day 1 계약 (API 예시 JSON, ES 매핑 JSON 등)
@@ -74,7 +73,7 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
    ```
 2. 컨벤션 및 병렬 개발 계약 확인
    - [AGENTS.md](./AGENTS.md)
-   - [docs/TECH_SPEC.md](./docs/TECH_SPEC.md) · [docs/DB_SPEC.md](./docs/DB_SPEC.md) · [docs/PLAN.md](./docs/PLAN.md)
+   - [docs/SPEC.md](./docs/SPEC.md) · [docs/DB_SPEC.md](./docs/DB_SPEC.md) · [docs/PLAN.md](./docs/PLAN.md)
    - [docs/CONVENTIONS.md](./docs/CONVENTIONS.md)
 3. Docker Compose 로컬 인프라 실행 (골격 구성 후 서비스별 구현 진행)
    ```bash

@@ -13,9 +13,8 @@
 
 | 문서 | 기준이 되는 내용 | 언제 읽는가 |
 | --- | --- | --- |
-| `docs/TECH_SPEC.md` | 시스템 아키텍처, 앱별 모델 배치, ES 인덱스, REST API 엔드포인트, LLM 출력 포맷, Dreaming 분기 기준 | API·모델·LLM 입출력·Dreaming을 구현하거나 호출할 때 |
 | `docs/DB_SPEC.md` | PostgreSQL 11개 테이블의 컬럼·타입·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
-| `docs/SPEC.md` | 요구사항 `FR-01~20`, 기능 `F01~17`의 구현 위치, 단위·종합 테스트 체크포인트 | 사용자가 FR/F/IT ID를 언급하거나 테스트를 작성할 때 |
+| `docs/SPEC.md` | §1~4: 요구사항 `FR-01~20`, 기능 `F01~17`의 구현 위치, 단위·종합 테스트 체크포인트. §5~8: 시스템 아키텍처, 앱별 모델 배치, ES 인덱스, REST API 엔드포인트, LLM 출력 포맷, Dreaming 분기 기준 | 사용자가 FR/F/IT ID를 언급하거나 테스트를 작성할 때, API·모델·LLM 입출력·Dreaming을 구현하거나 호출할 때 |
 | `docs/WBS.md` | 작업 `T01~T27`, `O01~O05`의 담당자·선행작업·완료 기준 | 사용자가 작업 ID를 언급할 때 |
 | `docs/PLAN.md` | 마일스톤, 역할별 MVP 계획, 통합 체크포인트, Non-Goals, Plan B 컷라인 | 범위·일정·우선순위를 판단할 때 |
 | `docs/CONVENTIONS.md` | Git 브랜치·PR 규칙, 에러 응답 포맷, 코드 스타일 상세 | PR을 만들거나 에러 응답을 설계할 때 |
@@ -104,7 +103,7 @@
      - `reindex_wiki_page(wiki_page_id: str) -> None` — 첫 컴파일 완료, Dreaming 자동 반영, Proposal 수락, 사용자 직접 편집 저장 직후에 호출
    - `contracts.py`의 함수가 실제 구현에 연결되기 전까지 `wiki/`는 같은 시그니처의 DB `icontains` 기반 Mock으로 개발하고, 2차 통합(12/16)에서 Mock을 제거합니다.
 2. **`frontend/` ↔ `backend/` 경계**
-   - 엔드포인트 경로·메서드는 `docs/TECH_SPEC.md` §3, 요청/응답 예시는 `docs/contracts/`가 기준입니다.
+   - 엔드포인트 경로·메서드는 `docs/SPEC.md` §7, 요청/응답 예시는 `docs/contracts/`가 기준입니다.
    - 프론트엔드는 `VITE_USE_MOCK_API=true`로 선행 개발하고 통합일에 실 API로 전환합니다.
 3. **Airflow ↔ 백엔드 경계**: §3의 내부 엔드포인트(`/api/internal/dreaming/run/`, `/api/internal/topics/collect/`)만 사용합니다.
 
@@ -117,7 +116,7 @@
 1. **원문 불변성**: `SourceVersion` 레코드는 생성 후 `UPDATE`하지 않습니다. 원문이 바뀌면 새 `version_no`를 만들고, 같은 `(document_id, content_hash)` 재수집은 새 레코드를 만들지 않습니다.
 2. **불변 위키 이력**: `WikiVersion`도 `UPDATE`·`DELETE`하지 않습니다. 직접 편집, 롤백, 제안 수락은 모두 새 `version_no`를 추가합니다.
 3. **출처 무결성**: LLM이 생성한 모든 문장은 `WikiCitation`을 통해 실제 존재하는 `source_chunk_id`와, 그 `source_chunk.body_text`에 일치하는 `quote_text`를 가져야 하며 이를 코드로 검증합니다. 검증에 실패하면 1회 재프롬프트하고, 그래도 실패하면 위키에 반영하지 않고 `Job.status = "failed"`로 기록하며 이전 승인본을 유지합니다.
-4. **직접 편집 보호**: 사용자가 웹 에디터로 저장한 문서는 `user_edited=True`가 됩니다. Dreaming은 기존 내용과의 충돌, 삭제, `user_edited=True` 문서의 변경을 자동 반영하지 않고 `Proposal(status="pending")`으로 만듭니다(분기 기준은 `docs/TECH_SPEC.md` §4.2).
+4. **직접 편집 보호**: 사용자가 웹 에디터로 저장한 문서는 `user_edited=True`가 됩니다. Dreaming은 기존 내용과의 충돌, 삭제, `user_edited=True` 문서의 변경을 자동 반영하지 않고 `Proposal(status="pending")`으로 만듭니다(분기 기준은 `docs/SPEC.md` §8.2).
 5. **동시 편집 보호**: 직접 편집 저장 요청의 `base_version_no`가 현재 `WikiPage.current_version_no`와 다르면 `409 Conflict`를 반환합니다.
 6. **RAG 할루시네이션 차단**: `search_wiki` 최고 점수가 임계값 미만이면 일반 상식으로 답하지 않고 "현재 위키에서 근거를 찾지 못했습니다."를 반환합니다.
 

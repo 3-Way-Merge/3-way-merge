@@ -1,7 +1,7 @@
 """wiki 앱 DB 모델 정의 예정 위치 (Day 1 T02 확정).
 
 11개 테이블 중 아래 6개를 이 앱에 둔다. 컬럼·제약조건은 `docs/DB_SPEC.md`,
-앱별 배치는 `docs/TECH_SPEC.md` §2.1 기준 (전 테이블 PK: UUID, 시간: UTC TIMESTAMPTZ).
+앱별 배치는 `docs/SPEC.md` §6.1 기준 (전 테이블 PK: UUID, 시간: UTC TIMESTAMPTZ).
 
 5.  wiki_schema      - 정리 규칙 (preset | chat)
 6.  wiki_page        - 개념별 위키 문서 (user_edited 보호 플래그)
