@@ -1,10 +1,12 @@
 import json
 
 import pytest
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
+
+from config.exceptions import ApiError
 
 
 class _WhoAmIView(APIView):
@@ -17,15 +19,21 @@ class _CrashView(APIView):
         raise RuntimeError("secret-xyz")
 
 
-class _VersionConflict(APIException):
+class _VersionConflict(ApiError):
     status_code = 409
     default_code = "version_conflict"
     default_detail = "기준 버전이 최신이 아닙니다."
 
 
-class _ConflictView(APIView):
-    def get(self, request):
-        raise _VersionConflict({"current_version_no": 2, "latest_body_md": "## 본문"})
+CONFLICT_DETAIL = {"current_version_no": 2, "latest_body_md": "## 본문"}
+
+
+def _raising_view(exc):
+    class _View(APIView):
+        def get(self, request):
+            raise exc
+
+    return _View
 
 
 def _get(view_class):
@@ -71,10 +79,13 @@ def test_unhandled_exception_returns_500_without_exception_text(settings, caplog
 
 
 @pytest.mark.django_db
-def test_domain_error_detail_keeps_json_types(settings):
+@pytest.mark.parametrize(
+    "exc", [_VersionConflict(CONFLICT_DETAIL), _VersionConflict(detail=CONFLICT_DETAIL)]
+)
+def test_domain_error_detail_keeps_json_types(settings, exc):
     settings.DEV_BYPASS_AUTH = True
 
-    response = _get(_ConflictView)
+    response = _get(_raising_view(exc))
 
     assert response.status_code == 409
     assert json.loads(response.render().content) == {
@@ -82,3 +93,22 @@ def test_domain_error_detail_keeps_json_types(settings):
         "message": "기준 버전이 최신이 아닙니다.",
         "detail": {"current_version_no": 2, "latest_body_md": "## 본문"},
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("exc", "detail"),
+    [
+        (ValidationError({"title": ["필수 항목입니다."]}), {"title": ["필수 항목입니다."]}),
+        (ValidationError(("첫째 오류", "둘째 오류")), ["첫째 오류", "둘째 오류"]),
+    ],
+)
+def test_drf_validation_error_keeps_field_errors_and_lists(settings, exc, detail):
+    settings.DEV_BYPASS_AUTH = True
+
+    response = _get(_raising_view(exc))
+
+    assert response.status_code == 400
+    body = json.loads(response.render().content)
+    assert body["error_code"] == "INVALID"
+    assert body["detail"] == detail

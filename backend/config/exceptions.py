@@ -10,6 +10,17 @@ from rest_framework.views import exception_handler
 logger = logging.getLogger(__name__)
 
 
+class ApiError(exceptions.APIException):
+    """도메인 에러의 기반. 하위 클래스가 status_code, default_code, default_detail을 정한다.
+
+    DRF는 detail의 값을 모두 문자열로 바꾸므로, 숫자 같은 JSON 자료형을 지키려고 원본을 따로 둔다.
+    """
+
+    def __init__(self, detail=None, code=None):
+        super().__init__(detail, code)
+        self.raw_detail = detail
+
+
 def api_exception_handler(exc, context):
     """모든 에러 응답을 {"error_code", "message", "detail"}로 바꾼다 (docs/CONVENTIONS.md §3)."""
     if isinstance(exc, Http404):
@@ -40,11 +51,12 @@ def api_exception_handler(exc, context):
     else:
         error_code = exc.default_code.upper()
     is_text = isinstance(exc.detail, str)
-    # DRF는 exc.detail의 값을 모두 문자열로 바꾼다. 숫자 같은 JSON 자료형을 지키려고 원본을 쓴다
-    raw = exc.args[0] if exc.args else None
+    detail = getattr(exc, "raw_detail", None)
+    if not isinstance(detail, dict | list):
+        detail = exc.detail
     response.data = {
         "error_code": error_code,
         "message": str(exc.detail) if is_text else str(exc.default_detail),
-        "detail": raw if isinstance(raw, dict | list) and raw else {},
+        "detail": detail if isinstance(detail, dict | list) and detail else {},
     }
     return response
