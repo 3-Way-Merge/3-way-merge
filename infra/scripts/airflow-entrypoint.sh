@@ -2,17 +2,23 @@
 set -euo pipefail
 
 # .env(env_file)에서 주입된 PostgreSQL 자격으로 특수문자 안전 인코딩된 SQLAlchemy URL 생성
-# (Airflow 2.10 내장 SQLAlchemy 1.4의 URL.render_as_string은 %, #, ?를 인코딩하지 않으므로 urllib.parse.quote 사용)
+# - user/password는 SQLAlchemy 1.4가 unquote하므로 percent-encoding 적용
+# - database는 SQLAlchemy 1.4 경로에서 unquote되지 않으므로 기본/공백 이름은 경로 그대로 유지(db shell 호환),
+#   URL 구분자('?', '#')가 포함된 경우에만 dbname 쿼리 인자로 안전 전달
 AIRFLOW__DATABASE__SQL_ALCHEMY_CONN="$(python - <<'PY'
 import os
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 user = quote(os.environ.get("POSTGRES_USER", "llm_wiki"), safe="")
 password = quote(os.environ.get("POSTGRES_PASSWORD", "replace-me"), safe="")
 host = os.environ.get("POSTGRES_HOST", "postgres")
 port = int(os.environ.get("POSTGRES_PORT", "5432"))
-database = quote(os.environ.get("AIRFLOW_DB", "airflow"), safe="")
-print(f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{database}", end="")
+database = os.environ.get("AIRFLOW_DB", "airflow")
+if any(ch in database for ch in "?#"):
+    query = urlencode({"dbname": database}, quote_via=quote)
+    print(f"postgresql+psycopg2://{user}:{password}@{host}:{port}/?{query}", end="")
+else:
+    print(f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{database}", end="")
 PY
 )"
 export AIRFLOW__DATABASE__SQL_ALCHEMY_CONN

@@ -8,6 +8,7 @@ docker compose -f infra/docker-compose.yml up -d --build
 ```
 
 - `orca.yaml`의 `infra up`(`docker compose -f infra/docker-compose.yml up -d`)과 `--env-file .env` 실행 방식 모두 동일한 `.env.example` → `.env` 계층으로 동작합니다.
+- **기존 `.env` 보유 팀원 안내**: `.env`가 `.env.example`을 덮어쓰므로, T03 이전에 만든 `.env`를 유지하는 경우 `DJANGO_ALLOWED_HOSTS`에 Docker 내부 호스트 `backend`를 추가하세요(`DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend`).
 - 종료 시 데이터 볼륨을 유지하려면 `-v` 없이 내립니다:
   ```bash
   docker compose -f infra/docker-compose.yml down
