@@ -11,6 +11,7 @@ SEEDS_DIR = Path(__file__).resolve().parent
 SOURCES_DIR = SEEDS_DIR / "sources"
 WIKI_DIR = SEEDS_DIR / "wiki"
 MANIFEST_PATH = SEEDS_DIR / "manifest.json"
+SCHEMAS_PATH = SEEDS_DIR / "schemas.json"
 DEFAULT_OUTPUT_PATH = SEEDS_DIR / "demo.json"
 
 TABLE_SOURCE_DOCUMENT = 2
@@ -56,20 +57,22 @@ def build_fixture() -> list[dict[str, Any]]:
         }
     )
 
+    schemas = json.loads(SCHEMAS_PATH.read_text(encoding="utf-8"))
+    for schema in schemas:
+        records.append(
+            {
+                "model": "wiki.wikischema",
+                "pk": _seed_uuid(TABLE_WIKI_SCHEMA, schema["order"]),
+                "fields": {
+                    "name": schema["name"],
+                    "mode": "preset",
+                    "revision": 1,
+                    "rules_json": schema["rules_json"],
+                    "created_at": timestamp,
+                },
+            }
+        )
     schema_id = _seed_uuid(TABLE_WIKI_SCHEMA, 1)
-    records.append(
-        {
-            "model": "wiki.wikischema",
-            "pk": schema_id,
-            "fields": {
-                "name": "개념 위키",
-                "mode": "preset",
-                "revision": 1,
-                "rules_json": {},
-                "created_at": timestamp,
-            },
-        }
-    )
 
     initial_sources = [src for src in manifest["sources"] if src["role"] == "초기"]
     source_docs: list[dict[str, Any]] = []

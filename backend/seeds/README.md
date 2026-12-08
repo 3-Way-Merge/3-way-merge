@@ -32,7 +32,7 @@ python manage.py migrate
 python manage.py loaddata demo
 ```
 
-- `demo.json`에는 `demo@local` 사용자 1명, `개념 위키` 스키마 1건, **초기 원문 2건**(`01-initial-rag-notes.md`, `02-initial-search-notes.md`)과 그 청크, 그리고 **위키 5건**과 출처 인용만 들어갑니다.
+- `demo.json`에는 `demo@local` 사용자 1명, 프리셋 스키마 3건(`schemas.json`), **초기 원문 2건**(`01-initial-rag-notes.md`, `02-initial-search-notes.md`)과 그 청크, 그리고 **위키 5건**과 출처 인용만 들어갑니다.
 - 나머지 원문 3건(보강·충돌·노이즈)은 Dreaming 시연 시 수집할 입력이므로 `demo.json`에 포함하지 않습니다.
 
 ## Fixture 재생성 방법
@@ -44,6 +44,10 @@ python seeds/build_fixture.py
 ```
 
 출력 경로를 지정하려면 인자로 넘깁니다(`python seeds/build_fixture.py /path/to/out.json`). 같은 입력에 대해 항상 바이트 단위로 동일한 JSON을 출력하며, 인용된 `source_chunk_id`와 `quote_text`가 생성된 청크와 일치하는지 검사합니다.
+
+## 프리셋 스키마 (`schemas.json`)
+
+`[{"order", "name", "rules_json"}]` 형식의 배열이며 `build_fixture.py`가 `demo.json`에 `wiki_schema` 3건(`mode=preset`, `revision=1`)으로 옮깁니다. `order`가 시드 ID의 `wiki_schema` 순번입니다. 시드 위키 5건의 `wiki_version.schema_id`는 `order` 1인 `개념 위키`입니다.
 
 ## `content_hash` 계산 기준
 
@@ -62,5 +66,6 @@ python seeds/build_fixture.py
 - 순번:
   - `source_document`, `source_version`: 원문 순번(`1`부터)
   - `source_chunk`: `{문서순번:06d}{ordinal:06d}` (예: 1번 문서 2번째 문단 → `00000004-0000-4000-8000-000001000002`)
+  - `wiki_schema`: `schemas.json`의 `order`
   - `wiki_page`, `wiki_version`: `manifest.json`의 위키 순번(`1`~`5`)
   - `wiki_citation`: 위키 순서·문장 순서·인용 순서대로 `1`부터 증가
