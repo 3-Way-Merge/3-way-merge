@@ -192,8 +192,8 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 ### 7.2 스키마 · 컴파일 · 위키 · Dreaming (`wiki/`)
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
-| `GET` | `/api/schemas/` | 스키마 목록 조회 | |
-| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` |
+| `GET` | `/api/schemas/` | 스키마 목록 조회 | `created_at`, `id` 오름차순 |
+| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18) |
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
@@ -244,6 +244,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 ```
 - **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 문서 제목이 바뀌어도 링크가 깨지지 않게 하기 위함입니다. slug는 영문 소문자·숫자 묶음을 하이픈 하나씩으로 이은 문자열입니다(`^[a-z0-9]+(-[a-z0-9]+)*$`, 예: `rag`, `hybrid-search`). 표시제목은 비어 있지 않아야 하며 `[`, `]`, `|`, 줄바꿈을 쓰지 않습니다.
 - **slug 불변**: `wiki_page.slug`는 문서를 만들 때만 정하고 이후 바꾸지 않습니다. 불변인 `body_md` 안의 `[[slug]]`가 끊기면 고칠 수 없기 때문입니다. 그래서 제목을 크게 고쳐도 URL과 `[[slug]]`는 처음 이름으로 남으며, 이는 의도한 트레이드오프입니다. 수정 요청(`PUT /api/wiki/pages/{page_id}/`)에서 `slug`는 읽기 전용이고, 요청에 들어 있어도 무시합니다.
+- **구조 검증 모델**: 이 JSON은 `backend/wiki/compiler/output.py`의 `CompileOutput`(Pydantic v2)으로 파싱합니다. 모든 문장은 인용을 1개 이상 가져야 합니다. `category`와 `relation_type`은 파싱 단계에서 거르지 않고, 스키마와 대조하는 저장 단계에서 거릅니다.
 - **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 아래 `category`뿐입니다. API 토큰 등 자격 정보는 넣지 않습니다.
 - **`category`**: 선택 필드입니다. 스키마의 `categories[].name`(§8.3) 중 하나이며 `wiki_version.metadata_json`의 `category` 키로 저장합니다. 생략했거나 스키마에 없는 이름이면 저장하지 않습니다.
 - **`relations`**: 선택 필드이며 항목마다 `wiki_relation` 행 하나로 저장합니다(`docs/DB_SPEC.md` §12). `relation_type`이 스키마의 `relation_types`(§8.3)에 없거나, `target_slug`의 `WikiPage`가 없거나(같은 Job에서 만드는 문서는 있는 것으로 봅니다), 자기 자신을 가리키는 항목은 저장하지 않고 버립니다. 출처와 달리 이 때문에 Job을 실패시키지 않습니다.
