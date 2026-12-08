@@ -94,6 +94,6 @@
   - **처리되지 않은 예외**: DRF가 처리하지 않는 예외는 `500`, `error_code` `INTERNAL_ERROR`, `message` `서버 오류가 발생했습니다.`, `detail` `{}`로 바꿉니다. 예외 문구는 응답에 넣지 않고 서버 로그에만 남깁니다.
 
 ### 시간 · 식별자 · DB 규칙
-- **PK**: PostgreSQL 전 테이블 `UUID` 사용 (총 11개 테이블)
+- **PK**: PostgreSQL 전 테이블 `UUID` 사용 (총 12개 테이블)
 - **시간**: DB(`TIMESTAMPTZ`) 및 API(ISO 8601 UTC, 예: `2026-12-07T09:00:00Z`)는 UTC 기준, 프론트엔드 렌더링 시 KST로 변환
 - **불변 테이블**: `source_version`, `wiki_version`은 수정(`UPDATE`) 금지, 변경 시 항상 새 `version_no` 레코드 생성

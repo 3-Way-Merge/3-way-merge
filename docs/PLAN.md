@@ -67,7 +67,7 @@
 ### 5.1 Day 1 계약에 반영한 확장 슬롯
 향후 Post-MVP 기능을 붙일 때 불변 이력(`wiki_version`) 재컴파일이나 대규모 리팩터링 비용을 줄이기 위해 Day 1 계약에 미리 반영한 자리입니다. 상세는 각 기준 문서를 따릅니다.
 - **내부 링크 표기 규약**: `FR-08`의 내부 링크는 문서 제목 문자열 대신 `[[slug|표시제목]]`(표시제목 생략 시 `[[slug]]`)으로 저장한다. 제목 변경·역링크 추출·Transclusion 확장 시 기존 본문을 다시 컴파일하지 않아도 된다. 기준: `docs/SPEC.md` `FR-08`, §8.1.
-- **구조화 메타데이터 슬롯**: `wiki_version.metadata_json`(`JSONB`, Null 불허, 기본 `{}`)에 태그, 추출 링크, 미해소 질문(`open_questions`) 등을 담는다. MVP 1~3에서 저장하는 값은 `{}`이며 자격 정보를 넣지 않는다. 기준: `docs/DB_SPEC.md` §7, `docs/SPEC.md` §8.1(컴파일 출력의 선택 필드 `metadata`).
+- **구조화 메타데이터 슬롯**: `wiki_version.metadata_json`(`JSONB`, Null 불허, 기본 `{}`)에 태그, 추출 링크, 미해소 질문(`open_questions`) 등을 담는다. MVP 1~3에서 저장하는 값은 `category`뿐이며 자격 정보를 넣지 않는다. 기준: `docs/DB_SPEC.md` §7, `docs/SPEC.md` §8.1(컴파일 출력의 선택 필드 `metadata`).
 - **편집 충돌 응답**: 편집 저장의 `409 VERSION_CONFLICT` 응답 `detail`에 `current_version_no`, `latest_version_id`, `latest_body_md`를 싣는다. 충돌 Diff 병합 UI를 붙일 때 응답 형식을 바꾸지 않아도 된다. 기준: `docs/CONVENTIONS.md` §3, `docs/SPEC.md` §7.2.
 - **중앙 패널 구조 (프론트엔드 설계 참고, API 계약 아님)**: 3단 워크스페이스 중앙 패널을 가상 뷰(`page | briefing | proposals | timeline`) 전환 구조로 열어두면 통합 탐색 뷰 확장이 쉬워진다.
 
