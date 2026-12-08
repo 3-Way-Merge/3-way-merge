@@ -31,7 +31,8 @@ def _run(job_id, func: Callable[[], dict | None]) -> None:
         try:
             result = func()
         except Exception as exc:
-            # 예외 문구에는 자격 정보가 섞일 수 있다. DB에는 고정 문구만, 로그에는 종류와 위치만 남긴다
+            # 예외 문구에는 자격 정보가 섞일 수 있다
+            # DB에는 고정 문구만, 로그에는 종류와 위치만 남긴다
             logger.error(
                 "Job %s failed with %s [%s]",
                 job_id,
