@@ -1,4 +1,7 @@
+import json
+
 import pytest
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
@@ -12,6 +15,17 @@ class _WhoAmIView(APIView):
 class _CrashView(APIView):
     def get(self, request):
         raise RuntimeError("secret-xyz")
+
+
+class _VersionConflict(APIException):
+    status_code = 409
+    default_code = "version_conflict"
+    default_detail = "기준 버전이 최신이 아닙니다."
+
+
+class _ConflictView(APIView):
+    def get(self, request):
+        raise _VersionConflict({"current_version_no": 2, "latest_body_md": "## 본문"})
 
 
 def _get(view_class):
@@ -40,7 +54,7 @@ def test_unauthenticated_request_returns_401_error_format(settings):
 
 
 @pytest.mark.django_db
-def test_unhandled_exception_returns_500_without_exception_text(settings):
+def test_unhandled_exception_returns_500_without_exception_text(settings, caplog):
     settings.DEV_BYPASS_AUTH = True
 
     response = _get(_CrashView)
@@ -52,3 +66,19 @@ def test_unhandled_exception_returns_500_without_exception_text(settings):
         "detail": {},
     }
     assert "secret-xyz" not in response.render().content.decode()
+    assert "RuntimeError" in caplog.text
+    assert "secret-xyz" not in caplog.text
+
+
+@pytest.mark.django_db
+def test_domain_error_detail_keeps_json_types(settings):
+    settings.DEV_BYPASS_AUTH = True
+
+    response = _get(_ConflictView)
+
+    assert response.status_code == 409
+    assert json.loads(response.render().content) == {
+        "error_code": "VERSION_CONFLICT",
+        "message": "기준 버전이 최신이 아닙니다.",
+        "detail": {"current_version_no": 2, "latest_body_md": "## 본문"},
+    }

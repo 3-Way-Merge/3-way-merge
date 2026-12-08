@@ -43,7 +43,7 @@ def test_succeeded_job_is_returned_by_jobs_endpoint(settings):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_failed_job_records_generic_error_without_exception_text():
+def test_failed_job_records_generic_error_without_exception_text(caplog):
     def boom():
         raise RuntimeError("secret-xyz")
 
@@ -53,3 +53,5 @@ def test_failed_job_records_generic_error_without_exception_text():
     assert finished.status == Job.Status.FAILED
     assert finished.error_message == "INTERNAL_ERROR: 작업 중 오류가 발생했습니다."
     assert "secret-xyz" not in finished.error_message
+    assert "RuntimeError" in caplog.text
+    assert "secret-xyz" not in caplog.text

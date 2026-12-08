@@ -1,6 +1,7 @@
 """202로 응답하는 엔드포인트가 쓰는 비동기 Job 실행 (docs/SPEC.md §5 공용 백엔드 기반)."""
 
 import logging
+import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
@@ -29,9 +30,16 @@ def _run(job_id, func: Callable[[], dict | None]) -> None:
         jobs.update(status=Job.Status.RUNNING, started_at=timezone.now())
         try:
             result = func()
-        except Exception:
-            # 예외 문구에 자격 정보가 섞일 수 있어 DB에는 고정 문구만 남긴다
-            logger.exception("Job %s failed", job_id)
+        except Exception as exc:
+            # 예외 문구에는 자격 정보가 섞일 수 있다. DB에는 고정 문구만, 로그에는 종류와 위치만 남긴다
+            logger.error(
+                "Job %s failed with %s [%s]",
+                job_id,
+                type(exc).__name__,
+                " <- ".join(
+                    f"{f.filename}:{f.lineno}" for f in traceback.extract_tb(exc.__traceback__)
+                ),
+            )
             jobs.update(
                 status=Job.Status.FAILED,
                 error_message=FAILURE_MESSAGE,
