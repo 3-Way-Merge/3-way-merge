@@ -112,7 +112,7 @@
 | `job_type` | `VARCHAR(24)` | NO | - | `collect`, `compile`, `dreaming`, `reindex`, `topic` |
 | `input_hash` | `VARCHAR(64)` | NO | - | 입력·규칙·모델 기반 중복 방지 키 |
 | `status` | `VARCHAR(16)` | NO | - | `queued`, `running`, `succeeded`, `failed` |
-| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 컴파일: `{"sources_read", "pages_created", "wiki_page_ids"}`, Dreaming: `{"sources_read", "pages_updated", "proposals_created"}` |
+| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "wiki_page_ids"}`, Dreaming: `{"sources_read", "pages_updated", "proposals_created"}` |
 | `error_message` | `TEXT` | YES | - | 실패 사유 코드·설명 (**토큰 등 자격정보 절대 제외**) |
 | `started_at` | `TIMESTAMPTZ` | YES | - | 작업 시작 시각 (UTC) |
 | `finished_at` | `TIMESTAMPTZ` | YES | - | 작업 종료 시각 (UTC) |

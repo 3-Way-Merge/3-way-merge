@@ -122,6 +122,27 @@
   - 임베딩 모델: `EMBEDDING_MODEL` 1종 + 벡터 차원수 `EMBEDDING_DIM` (예: `text-embedding-3-small`, `1536`차원). 차원수는 ES 매핑과 일치해야 하므로 모델을 바꾸면 인덱스를 다시 만듭니다.
 - **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르면 `401`을 반환합니다.
 
+### 공용 백엔드 기반
+세 앱(`collector`, `wiki`, `search_rag`)이 함께 쓰는 기반입니다. 관리자는 홍석진입니다.
+
+| 경로 | 내용 | 부르는 쪽 |
+| --- | --- | --- |
+| `backend/config/authentication.py` | `DevBypassAuthentication`: `DEV_BYPASS_AUTH=true`면 `demo@local` 사용자를 인증(없으면 생성), 아니면 아무도 인증하지 않음. `authenticate_header`는 `Bearer`라 미인증은 `401` | `config/settings.py`의 `DEFAULT_AUTHENTICATION_CLASSES` (기본 권한 `IsAuthenticated`) |
+| `backend/config/exceptions.py` | `api_exception_handler`: 모든 에러 응답을 `{"error_code", "message", "detail"}`로 변환. `ApiError`: 도메인 에러가 상속하는 기반 클래스 (`docs/CONVENTIONS.md` §3) | `config/settings.py`의 `EXCEPTION_HANDLER` |
+| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행 | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
+| `GET /api/jobs/{job_id}/` | Job 상태 조회 (§7.2) | 프론트엔드 폴링 |
+
+```python
+# wiki/jobs.py
+def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -> Job: ...
+```
+
+- `start_job`은 `Job(status="queued")`을 만들어 돌려주고, 트랜잭션 커밋 뒤 `ThreadPoolExecutor` 스레드에서 `func`를 실행합니다. 시작 시 `running`·`started_at`, 끝나면 `succeeded`·`result_summary`(=`func`의 반환값) 또는 `failed`·`error_message`, 그리고 `finished_at`을 기록합니다.
+- `func`가 예외를 내면 `error_message`에는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`만 기록하고 예외 문구는 남기지 않습니다.
+- `input_hash`는 호출하는 쪽이 만든 64자 이하의 문자열입니다(`docs/DB_SPEC.md` §10). 토큰 같은 자격 정보를 재료로 쓰지 않습니다.
+- 인증 클래스와 에러 응답 변환은 `settings.py`가 연결하므로 View가 따로 부르지 않습니다.
+- MVP 2(T14)의 JWT 인증 클래스는 최수빈이 `collector/auth/`에 만들고, `config/settings.py`에 연결하는 줄은 홍석진이 넣습니다(`AGENTS.md` §4).
+
 ---
 
 ## 6. 데이터 모델 (PostgreSQL 11개 테이블 + ES 1개 인덱스)

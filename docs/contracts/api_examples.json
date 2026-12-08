@@ -455,6 +455,26 @@
         }
       },
       {
+        "name": "수집 작업 성공 조회",
+        "request": null,
+        "status": 200,
+        "body": {
+          "job_id": "00000010-0000-4000-8000-000000000001",
+          "job_type": "collect",
+          "status": "succeeded",
+          "result_summary": {
+            "documents_collected": 1,
+            "versions_created": 1,
+            "source_document_ids": [
+              "00000002-0000-4000-8000-000000000001"
+            ]
+          },
+          "error_message": null,
+          "started_at": "2026-12-07T09:00:00Z",
+          "finished_at": "2026-12-07T09:00:05Z"
+        }
+      },
+      {
         "name": "출처 검증 실패 작업 조회",
         "request": null,
         "status": 200,
