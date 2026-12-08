@@ -1,7 +1,7 @@
 # DB 명세서 (`docs/DB_SPEC.md`)
 
 > 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`6. DB모델링`, `7. DB명세서` 기준)
-> PostgreSQL 16 단일 진실 공급원(SoT) **총 11개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
+> PostgreSQL 16 단일 진실 공급원(SoT) **총 12개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
 
 ## 공통 DB 규칙
 - **PK**: 전 테이블 `UUID`
@@ -59,14 +59,14 @@
 | `name` | `VARCHAR(100)` | NO | - | 스키마명 (이슈 브리핑·논문 리서치·개념 위키·커스텀 등) |
 | `mode` | `VARCHAR(16)` | NO | - | `preset` 또는 `chat` |
 | `revision` | `INTEGER` | NO | - | 규칙 개정 번호 |
-| `rules_json` | `JSONB` | NO | - | 분류 기준, 목차, 질문 보존 등 규칙 |
+| `rules_json` | `JSONB` | NO | - | 분류 기준, 카테고리, 목차, 질문 보존, 문서 간 관계 유형 등 규칙. 키 구조는 `docs/SPEC.md` §8.3 |
 | `created_at` | `TIMESTAMPTZ` | NO | - | 생성 시각 (UTC) |
 
 ## 6. `wiki_page` *(개념별 위키 문서)*
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
 | --- | --- | --- | --- | --- |
 | `id` | `UUID` | NO | PK | 위키 문서 식별자 |
-| `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` |
+| `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` · 생성 후 변경 금지(`docs/SPEC.md` §8.1) |
 | `title` | `TEXT` | NO | - | 개념·토픽 제목 |
 | `current_version_no` | `INTEGER` | NO | - | 현재 활성 위키 버전 번호 (`wiki_version`과 일치) |
 | `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true` 시 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
@@ -83,7 +83,7 @@
 | `sentences_json` | `JSONB` | NO | - | 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수. 구조: `[{"sentence_id": "s1", "text": "...", "user_edited": false}]` (출처는 `wiki_citation`이 가진다) |
 | `change_summary` | `TEXT` | YES | - | 변경 요약 (모닝 브리핑·이슈 타임라인 표시) |
 | `author_type` | `VARCHAR(16)` | NO | - | `llm`, `user`, `proposal_accept`, `rollback` |
-| `metadata_json` | `JSONB` | NO | - | 기본 `{}`. 태그·추출 링크·미해소 질문(`open_questions`) 등 확장 속성 슬롯 (**API 토큰 등 자격정보 절대 제외**). MVP 1~3에서는 빈 객체. `source_version.metadata_json`과 이름을 맞춤 |
+| `metadata_json` | `JSONB` | NO | - | 기본 `{}`. 태그·추출 링크·미해소 질문(`open_questions`) 등 확장 속성 슬롯 (**API 토큰 등 자격정보 절대 제외**). MVP 1~3에서는 `category`(`docs/SPEC.md` §8.1)만 저장하고, 없으면 빈 객체. `source_version.metadata_json`과 이름을 맞춤 |
 | `created_at` | `TIMESTAMPTZ` | NO | - | 버전 생성 시각 (UTC) |
 
 ## 8. `wiki_citation` *(문장-원문 출처 매핑)*
@@ -127,3 +127,13 @@
 | `retrieval_mode` | `VARCHAR(16)` | NO | - | `keyword`, `vector`, `hybrid` |
 | `latency_ms` | `INTEGER` | YES | - | 검색+응답 소요 시간(ms) |
 | `created_at` | `TIMESTAMPTZ` | NO | - | 질문 시각 (UTC) |
+
+## 12. `wiki_relation` *(문서 간 관계)*
+`wiki_citation`처럼 위키 버전에 딸린 행입니다. 만든 뒤 `UPDATE`·`DELETE`하지 않고, 문서의 현재 관계는 현재 버전(`wiki_page.current_version_no`)의 행입니다. 유형의 의미와 저장 규칙은 `docs/SPEC.md` §8.1, §8.3이 기준입니다.
+
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 관계 ID |
+| `wiki_version_id` | `UUID` | NO | FK | `wiki_version.id` (관계를 가진 문서의 버전) |
+| `target_page_id` | `UUID` | NO | FK | `wiki_page.id` (관계가 가리키는 문서) |
+| `relation_type` | `VARCHAR(16)` | NO | - | `broader`, `prerequisite`, `contrasts` · `UNIQUE(wiki_version_id, target_page_id, relation_type)` |

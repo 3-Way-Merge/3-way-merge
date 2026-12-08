@@ -110,6 +110,16 @@ SCHEMA = {
         "unique": [],
         "fk": {"wiki_version_id": "wiki_version", "source_chunk_id": "source_chunk"},
     },
+    "wiki_relation": {
+        "columns": {
+            "id": False,
+            "wiki_version_id": False,
+            "target_page_id": False,
+            "relation_type": False,
+        },
+        "unique": [{"wiki_version_id", "target_page_id", "relation_type"}],
+        "fk": {"wiki_version_id": "wiki_version", "target_page_id": "wiki_page"},
+    },
     "proposal": {
         "columns": {
             "id": False,

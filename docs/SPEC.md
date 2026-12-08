@@ -15,7 +15,7 @@
 | **FR-03** | MVP 1 | P0 | 단건 입력 및 중복 방지 | URL·PDF·텍스트 직접 입력, `SourceDocument` + 불변 `SourceVersion`, `UNIQUE(document_id, content_hash)` | 동일 URL/해시 재수집 중복 미생성, 수정본은 새 버전 저장 |
 | **FR-04** | MVP 3 | P1 | 관심 토픽 자동 수집 | 토픽 키워드로 뉴스·RSS·arXiv 정기 수집 + 기존 위키 대비 LLM 관련도·신규성 필터 (지연 시 1채널 축소) | 관심 토픽 등록 후 신규 기사만 선별 적재 |
 | **FR-05** | MVP 1 | P0 | 프리셋 스키마 선택 | 기본 프리셋 3종(이슈 브리핑, 논문 리서치, 개념 위키) `WikiSchema` 시드 및 선택 API | 선택한 프리셋 목차·분류 규칙대로 위키 생성 |
-| **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·목차·질문 보존 규칙을 커스텀 `WikiSchema` JSON으로 생성·수정 (미리보기 후 revision 저장) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
+| **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·카테고리·목차·질문 보존 규칙·문서 간 관계 유형(§8.3)을 커스텀 `WikiSchema` JSON으로 생성·수정 (미리보기 후 revision 저장) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
 | **FR-07** | MVP 1 | P0 | 비동기 LLM 컴파일·출처 검증 | `202 Accepted` + `job_id`(2~3초 폴링), `source_chunk_id`·`quote_text` 코드 검증, 모의 LLM 스위치 | 없는 출처 ID나 틀린 인용문 반영 차단 및 이전 승인본 유지 |
 | **FR-08** | MVP 1 | P2 | 내부 링크 자동 연결 | 기존 `WikiPage` 제목 사전 매칭 후 `[[slug\|표시제목]]` 내부 링크로 저장·렌더링 (표시제목 생략 시 `[[slug]]`) | 본문 `[[slug\|표시제목]]` 클릭 시 `slug`의 위키 문서 이동 |
 | **FR-09** | MVP 1 | P0 | 3단 위키 워크스페이스 | 좌측(목록·승인대기 배지), 중앙(뷰어·편집기·Diff), 우측(출처 스니펫·챗봇) 3단 UI | 3단 레이아웃 문서 전환 및 패널 동작 오류 없음 |
@@ -107,7 +107,7 @@
    └── search_rag/ (김혜현): ES 섹션 색인, 하이브리드 검색, RAG 챗봇 API
         │                              │
         ▼                              ▼
-[PostgreSQL (11개 테이블)]     [Elasticsearch 단일 노드]
+[PostgreSQL (12개 테이블)]     [Elasticsearch 단일 노드]
    (단일 진실 공급원 SoT)        (JVM 1~2GB, Nori + dense_vector)
         ▲
         │  내부 HTTP 호출 (POST /api/internal/..., X-Internal-Token)
@@ -145,7 +145,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 
 ---
 
-## 6. 데이터 모델 (PostgreSQL 11개 테이블 + ES 1개 인덱스)
+## 6. 데이터 모델 (PostgreSQL 12개 테이블 + ES 1개 인덱스)
 
 ### 6.1 앱별 모델 배치
 
@@ -154,7 +154,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | 앱 (소유) | 모델 → 테이블 |
 | --- | --- |
 | `collector` (최수빈) | `Topic` → `topic`, `SourceDocument` → `source_document`, `SourceVersion` → `source_version` *(불변)*, `SourceChunk` → `source_chunk` |
-| `wiki` (홍석진) | `WikiSchema` → `wiki_schema`, `WikiPage` → `wiki_page`, `WikiVersion` → `wiki_version` *(불변)*, `WikiCitation` → `wiki_citation`, `Proposal` → `proposal`, `Job` → `job` |
+| `wiki` (홍석진) | `WikiSchema` → `wiki_schema`, `WikiPage` → `wiki_page`, `WikiVersion` → `wiki_version` *(불변)*, `WikiCitation` → `wiki_citation`, `WikiRelation` → `wiki_relation`, `Proposal` → `proposal`, `Job` → `job` |
 | `search_rag` (김혜현) | `ChatLog` → `chat_log` |
 
 - 테이블명은 Django 기본값(`<app>_<model>`)이 아니라 위 이름을 `Meta.db_table`로 지정합니다.
@@ -235,11 +235,20 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
       ]
     }
   ],
+  "category": "데이터베이스",
+  "relations": [
+    {"target_slug": "sql-null", "relation_type": "prerequisite"}
+  ],
   "metadata": {}
 }
 ```
 - **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 문서 제목이 바뀌어도 링크가 깨지지 않게 하기 위함입니다. slug는 영문 소문자·숫자 묶음을 하이픈 하나씩으로 이은 문자열입니다(`^[a-z0-9]+(-[a-z0-9]+)*$`, 예: `rag`, `hybrid-search`). 표시제목은 비어 있지 않아야 하며 `[`, `]`, `|`, 줄바꿈을 쓰지 않습니다.
-- **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 빈 객체 `{}`입니다. API 토큰 등 자격 정보는 넣지 않습니다.
+- **slug 불변**: `wiki_page.slug`는 문서를 만들 때만 정하고 이후 바꾸지 않습니다. 불변인 `body_md` 안의 `[[slug]]`가 끊기면 고칠 수 없기 때문입니다. 그래서 제목을 크게 고쳐도 URL과 `[[slug]]`는 처음 이름으로 남으며, 이는 의도한 트레이드오프입니다. 수정 요청(`PUT /api/wiki/pages/{page_id}/`)에서 `slug`는 읽기 전용이고, 요청에 들어 있어도 무시합니다.
+- **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 아래 `category`뿐입니다. API 토큰 등 자격 정보는 넣지 않습니다.
+- **`category`**: 선택 필드입니다. 스키마의 `categories[].name`(§8.3) 중 하나이며 `wiki_version.metadata_json`의 `category` 키로 저장합니다. 생략했거나 스키마에 없는 이름이면 저장하지 않습니다.
+- **`relations`**: 선택 필드이며 항목마다 `wiki_relation` 행 하나로 저장합니다(`docs/DB_SPEC.md` §12). `relation_type`이 스키마의 `relation_types`(§8.3)에 없거나, `target_slug`의 `WikiPage`가 없거나(같은 Job에서 만드는 문서는 있는 것으로 봅니다), 자기 자신을 가리키는 항목은 저장하지 않고 버립니다. 출처와 달리 이 때문에 Job을 실패시키지 않습니다.
+  - 직접 편집과 제안 수락으로 만드는 새 버전은 직전 버전의 관계를, 롤백으로 만드는 새 버전은 되돌리는 대상 버전의 관계를 복사합니다. `category`도 같은 방식으로 이어받습니다.
+  - 관계와 `category`만 달라진 경우는 `Proposal` 사유(§8.2)가 아닙니다.
 
 ### 8.2 Dreaming 자동 반영 vs Proposal 분기 기준
 - **자동 반영 (새 `WikiVersion` 생성 + `reindex_wiki_page`)**:
@@ -249,3 +258,37 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
   - 기존 위키의 핵심 정의·수치·결론과 **충돌(conflict)**하는 새 원문 발견
   - 기존 섹션이나 문장의 **삭제(delete)**가 필요한 경우
   - 사용자가 직접 수정해 보호 표시된 **`user_edited=True`** 문서를 변경하려는 경우
+
+### 8.3 `WikiSchema.rules_json` 구조
+사용자가 정하는 정리 규칙입니다. 프리셋 선택(`FR-05`)이나 LLM과의 대화(`FR-06`)로 만들고, 컴파일·Dreaming 프롬프트에 넣습니다.
+```json
+{
+  "classification_criteria": "핵심 기술 개념 단위로 문서 분리",
+  "categories": [
+    {"name": "데이터베이스", "description": "SQL·인덱스·트랜잭션 등 저장소 개념"}
+  ],
+  "sections": ["개요", "핵심 원리", "활용 사례", "관련 개념"],
+  "preserve_questions": true,
+  "relation_types": [
+    {"type": "broader", "criteria": "대상 문서가 이 문서를 포함하는 더 넓은 개념일 때"},
+    {"type": "prerequisite", "criteria": "대상 문서를 모르면 이 문서를 이해하기 어려울 때"},
+    {"type": "contrasts", "criteria": "같은 문제를 다른 방식으로 풀어 자주 비교되는 개념일 때"}
+  ]
+}
+```
+| 키 | 정하는 것 |
+| --- | --- |
+| `classification_criteria` | 원문을 어떤 단위로 나눠 문서 하나로 만들지 |
+| `categories` | 문서를 묶는 분류 체계. `name`은 한 스키마 안에서 겹치지 않습니다 |
+| `sections` | 문서 하나의 목차 |
+| `preserve_questions` | 원문의 미해소 질문을 위키에 남길지 |
+| `relation_types` | 추출할 문서 간 관계 유형과 유형별 판단 기준. `type`은 아래 3종 중 하나이고 겹치지 않습니다 |
+
+- `categories`와 `relation_types`는 생략할 수 있고, 생략하면 `[]`입니다. 빈 배열이면 컴파일은 `category`와 `relations`(§8.1)를 만들지 않습니다.
+- 관계 유형은 아래 3종으로 고정하고, 스키마는 그중 무엇을 쓸지와 판단 기준(`criteria`)만 정합니다. "이 문서"는 관계를 가진 문서(`wiki_relation.wiki_version_id`), "대상 문서"는 `target_page_id`입니다.
+
+| `type` | 의미 |
+| --- | --- |
+| `broader` | 대상 문서가 이 문서의 상위 개념 |
+| `prerequisite` | 대상 문서가 이 문서의 선행지식 |
+| `contrasts` | 이 문서와 대상 문서가 대조되는 개념. 방향이 없으므로 조회할 때는 양쪽에서 모두 찾습니다 |

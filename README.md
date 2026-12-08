@@ -31,7 +31,7 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 | 담당자 | 역할 | 주 사용 폴더 (소유권) | 세부 작업 내용 |
 | --- | --- | --- | --- |
 | **최수빈 (팀원 1)** | 문서 수집 · 인프라 · 인증 | `backend/collector/`<br>`infra/` | - `backend/collector/auth/`: Google OAuth 로그인 · JWT (Plan B: 데모 계정)<br>- `backend/collector/ingest/`: Notion API · 단건 URL/PDF 수집 · 중복 차단<br>- `backend/collector/topic/`: 관심 토픽 자율 수집(뉴스·RSS·arXiv) · LLM 필터<br>- `backend/collector/models.py`: `Topic`, `SourceDocument`, `SourceVersion`, `SourceChunk`<br>- `backend/collector/views.py`: 원문 목록 · 스냅샷 조회 API<br>- `infra/`: Docker Compose(로컬/8GB 운영), Nginx HTTPS, DB 백업 |
-| **홍석진 (팀원 2)** | 핵심 백엔드 · 컴파일 · Dreaming | `backend/wiki/`<br>`backend/dags/`<br>`backend/seeds/`<br>`backend/config/` | - `backend/wiki/models.py`: `WikiSchema`, `WikiPage`, `WikiVersion`, `WikiCitation`, `Proposal`, `Job` (Day 1 11개 모델 통합 마이그레이션 담당)<br>- `backend/wiki/schema/`: 프리셋 3종 · LLM 대화형 스키마<br>- `backend/wiki/compiler/`: 스키마 기반 LLM 컴파일 · 내부 링크<br>- `backend/wiki/validator/`: 출처 코드 검증 · `job_id` 폴링<br>- `backend/wiki/review/`: Proposal 수락/거절, Diff/롤백, 브리핑, 타임라인 API<br>- `backend/wiki/views.py`: 위키 CRUD · 직접 편집(`user_edited`) 보호<br>- `backend/dags/`: Dreaming · 토픽 수집 Airflow DAG (내부 HTTP 엔드포인트 호출 래퍼)<br>- `backend/seeds/`: 가상 원문·위키 시드 5건, 프리셋 스키마 3종<br>- `backend/config/`: Django `settings.py` · `urls.py` 머지 전담 |
+| **홍석진 (팀원 2)** | 핵심 백엔드 · 컴파일 · Dreaming | `backend/wiki/`<br>`backend/dags/`<br>`backend/seeds/`<br>`backend/config/` | - `backend/wiki/models.py`: `WikiSchema`, `WikiPage`, `WikiVersion`, `WikiCitation`, `WikiRelation`, `Proposal`, `Job` (Day 1 11개 모델 통합 마이그레이션 담당)<br>- `backend/wiki/schema/`: 프리셋 3종 · LLM 대화형 스키마<br>- `backend/wiki/compiler/`: 스키마 기반 LLM 컴파일 · 내부 링크<br>- `backend/wiki/validator/`: 출처 코드 검증 · `job_id` 폴링<br>- `backend/wiki/review/`: Proposal 수락/거절, Diff/롤백, 브리핑, 타임라인 API<br>- `backend/wiki/views.py`: 위키 CRUD · 직접 편집(`user_edited`) 보호<br>- `backend/dags/`: Dreaming · 토픽 수집 Airflow DAG (내부 HTTP 엔드포인트 호출 래퍼)<br>- `backend/seeds/`: 가상 원문·위키 시드 5건, 프리셋 스키마 3종<br>- `backend/config/`: Django `settings.py` · `urls.py` 머지 전담 |
 | **김혜현 (팀원 3)** | 프론트엔드 · ES · RAG 챗봇 | `frontend/`<br>`backend/search_rag/` | - `frontend/src/views/`: 3단 위키 워크스페이스(`WikiWorkspace.vue`), 타임라인(`Timeline.vue`)<br>- `frontend/src/components/`: 에디터, 출처 팝오버, 브리핑, Diff, Proposal, 챗봇 패널<br>- `frontend/src/mocks/`, `src/api/`: Day 1 예시 JSON Mock 및 API 연동<br>- `backend/search_rag/contracts.py`: `search_wiki`, `reindex_wiki_page` 공용 계약<br>- `backend/search_rag/models.py`: `ChatLog`<br>- `backend/search_rag/es_client.py`: ES Nori + `dense_vector` 섹션 색인/검색<br>- `backend/search_rag/chatbot.py`: 출처 기반 RAG 챗봇 API · 10문항 평가 |
 | **공동** | 계약 · 프로젝트 공용 설정 | `AGENTS.md`(`CLAUDE.md`), `README.md`<br>`docs/` (`docs/contracts/`)<br>`.env.example`, `.github/`<br>`backend/requirements.txt` | - Day 1 계약(API 예시 JSON, ES 매핑, 함수 시그니처)<br>- 기술·DB·요구사항 명세, 일정, 팀 컨벤션 문서 |
 
@@ -51,7 +51,7 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 │   ├── PLAN.md                 # [공동] 마일스톤 · 역할별 MVP 계획 · 통합 체크포인트 · Plan B
 │   ├── WBS.md                  # [공동] T01~T27 · O01~O05 작업 목록 및 완료 기준
 │   ├── SPEC.md                 # [공동] 요구사항 · 기능 · 테스트 + 아키텍처 · REST API · LLM 출력 · Dreaming 정책
-│   ├── DB_SPEC.md              # [공동] PostgreSQL 11개 테이블 스키마 명세
+│   ├── DB_SPEC.md              # [공동] PostgreSQL 12개 테이블 스키마 명세
 │   ├── CONVENTIONS.md          # [공동] Git, 코드 스타일, API, DB 컨벤션
 │   └── contracts/              # [공동] Day 1 계약 (API 예시 JSON, ES 매핑 JSON 등)
 ├── backend/

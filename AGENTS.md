@@ -20,8 +20,8 @@
 | `docs/SPEC.md` §5 | 시스템 아키텍처 그림, Notion 파싱 범위, 모델 환경변수(`LLM_MODEL` 등), 내부 엔드포인트 인증(`X-Internal-Token`) | 구성 요소 간 호출 방향이나 환경변수를 확인할 때 |
 | `docs/SPEC.md` §6 | 앱별 모델 배치(§6.1), Elasticsearch `wiki_sections` 인덱스 필드(§6.2) | 모델을 어느 앱에 둘지, ES 문서 필드명을 확인할 때 |
 | `docs/SPEC.md` §7 | REST API 엔드포인트 표: `collector`·토픽 수집 내부 엔드포인트(§7.1), `wiki`·Dreaming 내부 엔드포인트(§7.2), `search_rag`(§7.3) | API를 구현하거나 호출할 때 |
-| `docs/SPEC.md` §8 | 컴파일 출력 JSON 포맷(§8.1), Dreaming 자동 반영 vs `Proposal` 분기 기준(§8.2) | LLM 입출력·Dreaming을 구현할 때 |
-| `docs/DB_SPEC.md` | 공통 DB 규칙(PK `UUID`, UTC, 불변 테이블)과 PostgreSQL 11개 테이블(§1~11)의 컬럼·타입·Null·Key·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
+| `docs/SPEC.md` §8 | 컴파일 출력 JSON 포맷(§8.1), Dreaming 자동 반영 vs `Proposal` 분기 기준(§8.2), `WikiSchema.rules_json` 구조와 관계 유형(§8.3) | LLM 입출력·Dreaming을 구현할 때 |
+| `docs/DB_SPEC.md` | 공통 DB 규칙(PK `UUID`, UTC, 불변 테이블)과 PostgreSQL 12개 테이블(§1~12)의 컬럼·타입·Null·Key·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
 | `docs/WBS.md` | 필수 작업 `T01~T28`, 선택·Plan B 작업 `O01~O05`의 담당자·기간·선행작업·완료 기준 | 사용자가 작업 ID를 언급하거나 브랜치명을 지을 때 |
 | `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4), Post-MVP 확장 계획(§5) | 범위·일정·우선순위를 판단할 때 |
 | `docs/CONVENTIONS.md` | Git 브랜치·커밋·PR 리뷰 규칙(§1), Python·Vue 코드 스타일(§2), URL·JSON 네이밍, `202` 응답·에러 응답 포맷과 에러 코드(§3) | PR을 만들거나 응답·에러 형식을 설계할 때 |
@@ -51,7 +51,7 @@
   - 실행: `gunicorn --workers 2 --threads 4` (RAG 응답 대기 중에도 폴링 요청이 막히지 않게 하기 위함).
   - API 문서: `drf-spectacular`로 `/api/docs/`를 자동 생성합니다.
 - **프론트엔드**: Vue 3 (Vite, Pinia, Vue Router). 마크다운 에디터(Toast UI 또는 TipTap)와 Diff 뷰어(`diff2html`)는 기성 라이브러리를 쓰고 직접 구현하지 않습니다.
-- **데이터베이스**: PostgreSQL 16, 11개 테이블이 단일 진실 공급원(SoT)입니다. Elasticsearch는 PostgreSQL에서 다시 만들 수 있는 색인일 뿐입니다.
+- **데이터베이스**: PostgreSQL 16, 12개 테이블이 단일 진실 공급원(SoT)입니다. Elasticsearch는 PostgreSQL에서 다시 만들 수 있는 색인일 뿐입니다.
 - **검색 엔진**: Elasticsearch 단일 노드, 한국어 Nori 분석기 + `dense_vector` kNN. JVM 힙은 `ES_JAVA_OPTS=-Xms1g -Xmx1g`(최대 2GB)로 고정합니다.
 - **배치 스케줄러**: Airflow `LocalExecutor`.
   - Airflow DAG는 Django ORM이나 LangChain을 `import`하지 않고, DRF의 내부 전용 HTTP 엔드포인트(`POST /api/internal/...`, `X-Internal-Token` 헤더 검증)만 호출합니다. Airflow 컨테이너가 Django 설정과 의존성을 공유하지 않아도 되고, 로직을 Airflow 없이 테스트할 수 있기 때문입니다.
@@ -80,7 +80,7 @@
 
 - **앱별 모델 · 마이그레이션 분리** (컬럼 상세는 `docs/DB_SPEC.md`):
   - `backend/collector/models.py`: `Topic`, `SourceDocument`, `SourceVersion`, `SourceChunk`
-  - `backend/wiki/models.py`: `WikiSchema`, `WikiPage`, `WikiVersion`, `WikiCitation`, `Proposal`, `Job`
+  - `backend/wiki/models.py`: `WikiSchema`, `WikiPage`, `WikiVersion`, `WikiCitation`, `WikiRelation`, `Proposal`, `Job`
   - `backend/search_rag/models.py`: `ChatLog`
 - Day 1의 11개 모델 최초 작성과 통합 마이그레이션은 홍석진이 세 앱에 걸쳐 수행하고, 이후 각 앱의 모델은 소유자가 관리합니다.
 - `backend/config/settings.py`, `urls.py` 수정과 마이그레이션 충돌 해결은 홍석진이 전담합니다. 다른 파트는 자기 앱의 `urls.py`를 만들고 `config/urls.py`에 연결할 한 줄을 PR 설명에 적어 요청합니다.

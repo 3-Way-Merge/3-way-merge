@@ -1,4 +1,4 @@
-"""wiki 앱 DB 모델 (WikiSchema, WikiPage, WikiVersion, WikiCitation, Proposal, Job)."""
+"""wiki 앱 DB 모델 (WikiSchema, WikiPage, WikiVersion, WikiCitation, WikiRelation 등)."""
 
 import uuid
 
@@ -75,6 +75,27 @@ class WikiCitation(models.Model):
 
     class Meta:
         db_table = "wiki_citation"
+
+
+class WikiRelation(models.Model):
+    class RelationType(models.TextChoices):
+        BROADER = "broader", "broader"
+        PREREQUISITE = "prerequisite", "prerequisite"
+        CONTRASTS = "contrasts", "contrasts"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    wiki_version = models.ForeignKey(WikiVersion, on_delete=models.PROTECT)
+    target_page = models.ForeignKey(WikiPage, on_delete=models.PROTECT)
+    relation_type = models.CharField(max_length=16, choices=RelationType.choices)
+
+    class Meta:
+        db_table = "wiki_relation"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["wiki_version", "target_page", "relation_type"],
+                name="uq_wiki_relation_version_target_type",
+            ),
+        ]
 
 
 class Proposal(models.Model):
