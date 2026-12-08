@@ -90,6 +90,7 @@
   - `error_code`: 미인증(`NotAuthenticated`, `AuthenticationFailed`)은 `UNAUTHORIZED`, 그 밖에는 예외의 `default_code`를 대문자로 바꾼 것(예: `NOT_FOUND`, `INVALID`, `DUPLICATE_SOURCE`).
   - `message`: 예외의 `detail`이 문자열이면 그 문자열, 아니면 예외의 `default_detail`.
   - `detail`: 예외의 `detail`이 객체나 배열이면 그것, 그 밖에는(문자열이거나 비어 있으면) `{}`.
+  - **도메인 에러**(`VERSION_CONFLICT`, `DUPLICATE_SOURCE` 등)는 `config.exceptions.ApiError`를 상속해 `status_code`, `default_code`, `default_detail`을 정하고, `detail`에 실을 값은 생성자에 dict로 넘깁니다. DRF의 `APIException`을 직접 상속하면 `detail`의 숫자가 문자열로 바뀝니다.
   - **처리되지 않은 예외**: DRF가 처리하지 않는 예외는 `500`, `error_code` `INTERNAL_ERROR`, `message` `서버 오류가 발생했습니다.`, `detail` `{}`로 바꿉니다. 예외 문구는 응답에 넣지 않고 서버 로그에만 남깁니다.
 
 ### 시간 · 식별자 · DB 규칙
