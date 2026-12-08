@@ -2,6 +2,7 @@
 # 실행 예시:
 #   docker compose -f infra/docker-compose.yml up -d --build
 #   docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+# 기존 PostgreSQL 볼륨 재사용 시 인증 전환 절차: infra/README.md 참고
 
 x-env-files: &default-env-files
   env_file:
@@ -40,8 +41,9 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init-airflow-db.sql:/docker-entrypoint-initdb.d/01-init-airflow-db.sql:ro
+      - ./scripts/sync-local-postgres-auth.sql:/usr/local/share/llm-wiki/sync-local-postgres-auth.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER:-llm_wiki}\" -d \"$${POSTGRES_DB:-llm_wiki}\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER:-llm_wiki}\" -d \"$${POSTGRES_DB:-llm_wiki}\""]
       interval: 10s
       timeout: 5s
       retries: 5
