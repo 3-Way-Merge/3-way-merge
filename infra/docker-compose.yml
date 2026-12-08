@@ -1,47 +1,164 @@
-# 로컬 개발용 Docker Compose 초기 골격 (T03에서 Dockerfile·Airflow 초기화 완성 예정)
-# 실행 예시: docker compose --env-file .env -f infra/docker-compose.yml up -d
+# 로컬 개발용 Docker Compose (T03: PostgreSQL, Elasticsearch+Nori, Airflow LocalExecutor, DRF, Vue)
+# 실행 예시:
+#   docker compose -f infra/docker-compose.yml up -d --build
+#   docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+# 기존 PostgreSQL 볼륨 재사용 시 인증 전환 절차: infra/README.md 참고
+
+x-env-files: &default-env-files
+  env_file:
+    - path: ../.env.example
+    - path: ../.env
+      required: false
+
+x-airflow-common: &airflow-common
+  <<: *default-env-files
+  build:
+    context: ..
+    dockerfile: infra/docker/airflow.Dockerfile
+  image: llm-wiki-airflow:local
+  environment:
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__WEBSERVER__WORKERS: "1"
+    AIRFLOW__WEBSERVER__SECRET_KEY: "local-dev-airflow-secret-key"
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    TZ: UTC
+  volumes:
+    - ../backend/dags:/opt/airflow/dags
+    - airflow_logs:/opt/airflow/logs
 
 services:
   postgres:
+    <<: *default-env-files
     image: postgres:16-alpine
     container_name: llm-wiki-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-llm_wiki}
-      POSTGRES_USER: ${POSTGRES_USER:-llm_wiki}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llm_wiki}
       TZ: UTC
+      PGTZ: UTC
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-airflow-db.sql:/docker-entrypoint-initdb.d/01-init-airflow-db.sql:ro
+      - ./scripts/sync-local-postgres-auth.sql:/usr/local/share/llm-wiki/sync-local-postgres-auth.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-llm_wiki}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER:-llm_wiki}\" -d \"$${POSTGRES_DB:-llm_wiki}\""]
       interval: 10s
       timeout: 5s
       retries: 5
 
   elasticsearch:
-    # TODO(T03/T16): Nori 형태소 분석기(analysis-nori) 플러그인 포함 커스텀 Dockerfile로 교체 예정
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    <<: *default-env-files
+    build:
+      context: ./docker
+      dockerfile: elasticsearch.Dockerfile
+    image: llm-wiki-es-nori:8.15.3
     container_name: llm-wiki-es
     environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms1g -Xmx1g}
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      TZ: UTC
     ports:
       - "9200:9200"
     mem_limit: 2g
     volumes:
       - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
-  # TODO(T03): 아래 서비스는 Day 1 T03에서 Dockerfile 및 Airflow(LocalExecutor) 초기화와 함께 연결
-  # airflow:
-  #   ... (AIRFLOW__CORE__EXECUTOR=LocalExecutor, ../backend/dags 마운트)
-  # backend:
-  #   ... (Django REST Framework, ../backend 마운트)
-  # frontend:
-  #   ... (Vue 3 Vite dev server, ../frontend 마운트)
+  airflow-init:
+    <<: *airflow-common
+    container_name: llm-wiki-airflow-init
+    command: ["init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: llm-wiki-airflow-webserver
+    command: ["webserver"]
+    ports:
+      - "8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: llm-wiki-airflow-scheduler
+    command: ["scheduler"]
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8974/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  backend:
+    <<: *default-env-files
+    build:
+      context: ..
+      dockerfile: infra/docker/backend.Dockerfile
+    image: llm-wiki-backend:local
+    container_name: llm-wiki-backend
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      ES_URL: http://elasticsearch:9200
+      LOCAL_MEDIA_ROOT: /app/media
+      TZ: UTC
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/docs/ > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    <<: *default-env-files
+    build:
+      context: ..
+      dockerfile: infra/docker/frontend.Dockerfile
+    image: llm-wiki-frontend:local
+    container_name: llm-wiki-frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:5173/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 volumes:
   postgres_data:
   es_data:
+  airflow_logs:
