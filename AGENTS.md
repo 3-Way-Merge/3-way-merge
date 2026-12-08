@@ -51,7 +51,7 @@
   - 실행: `gunicorn --workers 2 --threads 4` (RAG 응답 대기 중에도 폴링 요청이 막히지 않게 하기 위함).
   - API 문서: `drf-spectacular`로 `/api/docs/`를 자동 생성합니다.
 - **프론트엔드**: Vue 3 (Vite, Pinia, Vue Router). 마크다운 에디터(Toast UI 또는 TipTap)와 Diff 뷰어(`diff2html`)는 기성 라이브러리를 쓰고 직접 구현하지 않습니다.
-- **데이터베이스**: PostgreSQL 16, 11개 테이블이 단일 진실 공급원(SoT)입니다. Elasticsearch는 PostgreSQL에서 다시 만들 수 있는 색인일 뿐입니다.
+- **데이터베이스**: PostgreSQL 16, 12개 테이블이 단일 진실 공급원(SoT)입니다. Elasticsearch는 PostgreSQL에서 다시 만들 수 있는 색인일 뿐입니다.
 - **검색 엔진**: Elasticsearch 단일 노드, 한국어 Nori 분석기 + `dense_vector` kNN. JVM 힙은 `ES_JAVA_OPTS=-Xms1g -Xmx1g`(최대 2GB)로 고정합니다.
 - **배치 스케줄러**: Airflow `LocalExecutor`.
   - Airflow DAG는 Django ORM이나 LangChain을 `import`하지 않고, DRF의 내부 전용 HTTP 엔드포인트(`POST /api/internal/...`, `X-Internal-Token` 헤더 검증)만 호출합니다. Airflow 컨테이너가 Django 설정과 의존성을 공유하지 않아도 되고, 로직을 Airflow 없이 테스트할 수 있기 때문입니다.
@@ -80,7 +80,7 @@
 
 - **앱별 모델 · 마이그레이션 분리** (컬럼 상세는 `docs/DB_SPEC.md`):
   - `backend/collector/models.py`: `Topic`, `SourceDocument`, `SourceVersion`, `SourceChunk`
-  - `backend/wiki/models.py`: `WikiSchema`, `WikiPage`, `WikiVersion`, `WikiCitation`, `Proposal`, `Job`
+  - `backend/wiki/models.py`: `WikiSchema`, `WikiPage`, `WikiVersion`, `WikiCitation`, `WikiRelation`, `Proposal`, `Job`
   - `backend/search_rag/models.py`: `ChatLog`
 - Day 1의 11개 모델 최초 작성과 통합 마이그레이션은 홍석진이 세 앱에 걸쳐 수행하고, 이후 각 앱의 모델은 소유자가 관리합니다.
 - `backend/config/settings.py`, `urls.py` 수정과 마이그레이션 충돌 해결은 홍석진이 전담합니다. 다른 파트는 자기 앱의 `urls.py`를 만들고 `config/urls.py`에 연결할 한 줄을 PR 설명에 적어 요청합니다.
