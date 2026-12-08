@@ -1,6 +1,6 @@
 # 2주 바이브코딩 실행 계획 (`docs/PLAN.md`, 2026-12-07 ~ 2026-12-20)
 
-> 마일스톤·역할별 MVP 계획·통합 체크포인트·Plan B의 기준 문서입니다. 작업 ID(`T01~T27`)별 선행작업과 완료 기준은 `docs/WBS.md`를 봅니다.
+> 마일스톤·역할별 MVP 계획·통합 체크포인트·Plan B의 기준 문서입니다. 작업 ID(`T01~T28`)별 선행작업과 완료 기준은 `docs/WBS.md`를 봅니다.
 
 > **목표**: 14일 안에 3인이 병렬 개발로 MVP 1~3 핵심 루프(수집 → 컴파일 → 편집 → Dreaming 검수 → ES 하이브리드 RAG 챗봇 → 자율 수집·타임라인)를 완성하고 12/21 발표 준비로 인계한다.
 
@@ -28,7 +28,7 @@
 
 ### 홍석진 (팀원 2) · 핵심 백엔드 · 컴파일 · Dreaming (`wiki/`, `dags/`, `seeds/`, `config/`)
 - **Day 1**: `config/` 초기 세팅, 11개 모델 통합 마이그레이션, 가상 시드 원문 5건(초기 2·보강 1·충돌 1·노이즈 1) + 가상 위키 5건 + `api_examples.json` 커밋.
-- **MVP 1**: 프리셋 스키마 3종(`이슈 브리핑`, `논문 리서치`, `개념 위키`), LLM 컴파일 파이프라인(`USE_MOCK_LLM` 스위치 포함), 출처 코드 검증, `[[문서명]]` 내부 링크, `job_id` 폴링 및 `WikiPage` CRUD·`user_edited`·`409 Conflict` API.
+- **MVP 1**: 공용 백엔드 기반(T28, 12/8에 먼저 병합), 프리셋 스키마 3종(`이슈 브리핑`, `논문 리서치`, `개념 위키`), LLM 컴파일 파이프라인(`USE_MOCK_LLM` 스위치 포함), 출처 코드 검증, `[[slug|표시제목]]` 내부 링크, `job_id` 폴링 및 `WikiPage` CRUD·`user_edited`·`409 Conflict` API.
 - **MVP 2**: Dreaming 증분 대조 로직(연동 전 `icontains` Mock 사용), Airflow HTTP 래퍼 DAG, `Proposal` 수락/거절·Diff·롤백·모닝 브리핑·대화형 스키마 API.
 - **MVP 3**: `WikiVersion` 이슈 변천사 타임라인 API, 자율 수집 → Dreaming 자동 연결, 시연용 골든 데이터 정제.
 
