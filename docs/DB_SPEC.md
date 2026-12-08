@@ -66,7 +66,7 @@
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
 | --- | --- | --- | --- | --- |
 | `id` | `UUID` | NO | PK | 위키 문서 식별자 |
-| `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` |
+| `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` · 생성 후 변경 금지(`docs/SPEC.md` §8.1) |
 | `title` | `TEXT` | NO | - | 개념·토픽 제목 |
 | `current_version_no` | `INTEGER` | NO | - | 현재 활성 위키 버전 번호 (`wiki_version`과 일치) |
 | `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true` 시 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
