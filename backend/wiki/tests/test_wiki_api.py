@@ -1,5 +1,6 @@
 import json
 import pathlib
+import time
 
 import pytest
 from django.core.management import call_command
@@ -153,3 +154,20 @@ def test_put_with_stale_base_returns_409_with_latest_version(
     }
     assert reindex_calls == []
     assert WikiPage.objects.get(pk=RAG_ID).current_version_no == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_compile_job_runs_to_success_and_is_polled(settings):
+    settings.DEV_BYPASS_AUTH = True
+    call_command("loaddata", "demo", verbosity=0)
+    api = APIClient()
+    request = {"source_document_ids": DOC_IDS, "schema_id": SCHEMA_ID}
+
+    job_id = api.post("/api/wiki/compile/", request, format="json").json()["job_id"]
+    deadline = time.monotonic() + 10
+    while (job := api.get(f"/api/jobs/{job_id}/").json())["status"] in ("queued", "running"):
+        assert time.monotonic() < deadline, "컴파일 Job이 10초 안에 끝나지 않았다"
+        time.sleep(0.1)
+
+    assert job["status"] == "succeeded", job["error_message"]
+    assert job["result_summary"]["pages_created"] == 2
