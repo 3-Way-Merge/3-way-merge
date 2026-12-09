@@ -3,6 +3,7 @@ import time
 import pytest
 from rest_framework.test import APIClient
 
+from wiki.errors import CitationVerificationFailed
 from wiki.jobs import start_job
 from wiki.models import Job
 
@@ -55,3 +56,17 @@ def test_failed_job_records_generic_error_without_exception_text(caplog):
     assert "secret-xyz" not in finished.error_message
     assert "RuntimeError" in caplog.text
     assert "secret-xyz" not in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_failed_job_records_domain_error_code_and_fixed_text():
+    def fail():
+        raise CitationVerificationFailed({"secret": "secret-xyz"})
+
+    job = start_job("compile", "c" * 64, fail)
+    finished = _wait_until_finished(job.pk)
+
+    assert finished.status == Job.Status.FAILED
+    assert finished.error_message == (
+        "CITATION_VERIFICATION_FAILED: 인용문이 원문 구간과 일치하지 않아 위키 반영을 중단했습니다."
+    )

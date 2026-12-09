@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from django.db import connection, transaction
 from django.utils import timezone
 
+from config.exceptions import ApiError
 from wiki.models import Job
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,13 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
     # 커밋 전에 스레드가 돌면 아직 보이지 않는 Job 행을 읽게 된다
     transaction.on_commit(lambda: _executor.submit(_run, job.pk, func))
     return job
+
+
+def _failure_message(exc: Exception) -> str:
+    # 도메인 에러는 클래스에 고정된 코드·문구만 쓴다. 예외 인스턴스의 문구는 쓰지 않는다
+    if isinstance(exc, ApiError) and type(exc) is not ApiError:
+        return f"{exc.default_code.upper()}: {exc.default_detail}"
+    return FAILURE_MESSAGE
 
 
 def _run(job_id, func: Callable[[], dict | None]) -> None:
@@ -43,7 +51,7 @@ def _run(job_id, func: Callable[[], dict | None]) -> None:
             )
             jobs.update(
                 status=Job.Status.FAILED,
-                error_message=FAILURE_MESSAGE,
+                error_message=_failure_message(exc),
                 finished_at=timezone.now(),
             )
         else:
