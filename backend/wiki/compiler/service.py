@@ -1,7 +1,11 @@
 """F06 컴파일 서비스: 원문 → LLM(또는 Mock) → 출처 검증 → 위키 버전 저장 (docs/SPEC.md §8.1)."""
 
+import hashlib
+import json
+
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Max
 from pydantic import ValidationError
 
 from collector.models import SourceChunk, SourceDocument, SourceVersion
@@ -10,7 +14,8 @@ from wiki.compiler import mock, prompt
 from wiki.compiler.links import link_titles, title_terms
 from wiki.compiler.output import CompileOutput, LlmCompileResult, LlmPage
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
-from wiki.models import WikiPage, WikiSchema, WikiVersion
+from wiki.jobs import find_active_job, start_job
+from wiki.models import Job, WikiPage, WikiSchema, WikiVersion
 from wiki.sentences import build_sentences
 from wiki.validator.citations import verify_page
 from wiki.versions import create_version, current_version
@@ -18,6 +23,19 @@ from wiki.versions import create_version, current_version
 # shortcut: 프롬프트에 넣는 기존 문서 본문 수 상한,
 # 위키가 커져 토큰이 넘치면 search_wiki 상위 문서로 고른다
 MAX_RELATED_BODIES = 10
+
+
+def start_compile(source_document_ids, schema_id) -> Job:
+    """컴파일 Job을 시작한다. 같은 입력의 Job이 대기·실행 중이면 그 Job을 돌려준다."""
+    document_ids = [str(i) for i in source_document_ids]
+    schema_id = str(schema_id)
+    latest = SourceVersion.objects.filter(document_id__in=document_ids).values_list("document_id")
+    versions = sorted(f"{d}:{n}" for d, n in latest.annotate(n=Max("version_no")))
+    key = [schema_id, versions, settings.LLM_PROVIDER, settings.LLM_MODEL, settings.USE_MOCK_LLM]
+    input_hash = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    return find_active_job(Job.JobType.COMPILE, input_hash) or start_job(
+        Job.JobType.COMPILE, input_hash, lambda: compile_sources(document_ids, schema_id)
+    )
 
 
 def compile_sources(source_document_ids: list[str], schema_id: str) -> dict:

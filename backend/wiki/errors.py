@@ -16,3 +16,9 @@ class LlmOutputInvalid(ApiError):
     status_code = 502
     default_code = "llm_output_invalid"
     default_detail = "LLM 응답을 해석하지 못했습니다."
+
+
+class VersionConflict(ApiError):
+    status_code = 409
+    default_code = "version_conflict"
+    default_detail = "기준 버전이 최신이 아닙니다. 새로고침 후 다시 시도하세요."

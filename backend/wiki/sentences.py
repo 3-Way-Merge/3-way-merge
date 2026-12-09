@@ -45,3 +45,18 @@ def build_sentences(body: str) -> list[dict]:
         {"sentence_id": f"s{n}", "text": text, "user_edited": False}
         for n, text, _, _ in parse_markers(body)
     ]
+
+
+def carry_sentences(old_sentences: list[dict], body: str) -> list[dict]:
+    """직접 편집한 본문의 문장 목록. 기존 `s{n}`이 있는 마커만 남기고 번호는 다시 매기지 않는다.
+
+    텍스트가 바뀐 문장은 `user_edited=True`가 되고, 출처는 호출한 쪽이 문장 ID로 이어받는다.
+    """
+    old = {s["sentence_id"]: s for s in old_sentences}
+    sentences = []
+    for n, text, _, _ in parse_markers(body):
+        prev = old.get(f"s{n}")
+        if prev is not None:
+            edited = prev.get("user_edited", False) or text != prev["text"]
+            sentences.append({"sentence_id": f"s{n}", "text": text, "user_edited": edited})
+    return sentences

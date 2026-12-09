@@ -40,7 +40,7 @@ def create_version(
         current is not None
         and current.body_md == body_md
         and current.metadata_json == metadata
-        and _relations(current) == relations
+        and relations_of(current) == relations
     ):
         return None
     version = WikiVersion.objects.create(
@@ -66,7 +66,7 @@ def create_version(
     return version
 
 
-def _relations(version: WikiVersion) -> set[tuple[str, str]]:
+def relations_of(version: WikiVersion) -> set[tuple[str, str]]:
     rows = WikiRelation.objects.filter(wiki_version=version)
     return {(str(t), r) for t, r in rows.values_list("target_page_id", "relation_type")}
 
