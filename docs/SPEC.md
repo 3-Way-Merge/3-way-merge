@@ -138,7 +138,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 ```
 
 - `start_job`은 `Job(status="queued")`을 만들어 돌려주고, 트랜잭션 커밋 뒤 `ThreadPoolExecutor` 스레드에서 `func`를 실행합니다. 시작 시 `running`·`started_at`, 끝나면 `succeeded`·`result_summary`(=`func`의 반환값) 또는 `failed`·`error_message`, 그리고 `finished_at`을 기록합니다.
-- `func`가 예외를 내면 `error_message`에는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`만 기록하고 예외 문구는 남기지 않습니다.
+- `func`가 예외를 내면 `error_message`에는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`만 기록하고 예외 문구는 남기지 않습니다. 단, `ApiError`를 상속한 도메인 에러(예: `CITATION_VERIFICATION_FAILED`, `NOTION_AUTH_ERROR`)는 그 클래스에 고정된 `<DEFAULT_CODE 대문자>: <default_detail>`을 기록합니다. 예외 인스턴스에 넘긴 문구·`detail`은 쓰지 않으므로 자격 정보가 섞이지 않습니다.
 - `input_hash`는 호출하는 쪽이 만든 64자 이하의 문자열입니다(`docs/DB_SPEC.md` §10). 토큰 같은 자격 정보를 재료로 쓰지 않습니다.
 - 인증 클래스와 에러 응답 변환은 `settings.py`가 연결하므로 View가 따로 부르지 않습니다.
 - MVP 2(T14)의 JWT 인증 클래스는 최수빈이 `collector/auth/`에 만들고, `config/settings.py`에 연결하는 줄은 홍석진이 넣습니다(`AGENTS.md` §4).
@@ -245,6 +245,14 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 - **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 문서 제목이 바뀌어도 링크가 깨지지 않게 하기 위함입니다. slug는 영문 소문자·숫자 묶음을 하이픈 하나씩으로 이은 문자열입니다(`^[a-z0-9]+(-[a-z0-9]+)*$`, 예: `rag`, `hybrid-search`). 표시제목은 비어 있지 않아야 하며 `[`, `]`, `|`, 줄바꿈을 쓰지 않습니다.
 - **slug 불변**: `wiki_page.slug`는 문서를 만들 때만 정하고 이후 바꾸지 않습니다. 불변인 `body_md` 안의 `[[slug]]`가 끊기면 고칠 수 없기 때문입니다. 그래서 제목을 크게 고쳐도 URL과 `[[slug]]`는 처음 이름으로 남으며, 이는 의도한 트레이드오프입니다. 수정 요청(`PUT /api/wiki/pages/{page_id}/`)에서 `slug`는 읽기 전용이고, 요청에 들어 있어도 무시합니다.
 - **구조 검증 모델**: 이 JSON은 `backend/wiki/compiler/output.py`의 `CompileOutput`(Pydantic v2)으로 파싱합니다. 모든 문장은 인용을 1개 이상 가져야 합니다. `category`와 `relation_type`은 파싱 단계에서 거르지 않고, 스키마와 대조하는 저장 단계에서 거릅니다.
+- **LLM 응답 형식**: LLM은 위 문서 여러 개를 `{"pages": [...]}`로 한 번에 돌려줍니다. 응답은 제약 없는 느슨한 스키마(`LlmCompileResult`)로 받고, 문서마다 `CompileOutput`으로 다시 검증합니다. 한 문서의 위반이 다른 문서를 막지 않게 하기 위함입니다. 응답 자체를 해석하지 못하면 1회 다시 호출하고, 그래도 실패하면 Job을 `LLM_OUTPUT_INVALID`로 실패시킵니다.
+- **출처 마커 규약**: 본문의 출처 마커 `[n]`과 `sentences[].sentence_id` `s{n}`은 1:1로 대응합니다. `sentences`는 본문의 모든 문장이 아니라 "마커가 붙은 출처 단위" 목록이며, 문장 텍스트는 같은 줄의 직전 마커 끝(없으면 줄 시작, 목록·제목·인용 기호 제외)부터 그 마커 앞까지입니다. 저장하는 `sentences_json.text`는 항상 최종 `body_md`에서 이 규칙(`backend/wiki/sentences.py`)으로 다시 만듭니다.
+  - 마커로 보지 않는 것: 코드 블록·인라인 코드 안, `[1](url)`, `[1]: url`, `[[2024]]`, `[t][1]`, `\[1]`. 그래서 마커는 `]` 바로 뒤에 올 수 없습니다(`[1][2]`, `[[slug]][1]` 금지). 근거가 여럿이면 마커 하나에 `citations`를 여러 개 답니다. 같은 번호가 다시 나오면 첫 번째만 씁니다.
+  - 프론트엔드는 `[n]`을 클릭하면 상세 응답의 `sentences`에서 `s{n}`을 찾아 출처 팝오버·패널을 엽니다.
+- **인용 일치 규칙** (`backend/wiki/validator/citations.py`): `source_chunk_id`는 이번 컴파일 입력 원문의 청크여야 하고, `quote_text`는 정규화 후 그 청크 `body_text`의 부분 문자열이어야 합니다. 정규화는 NFC, 연속 공백을 공백 하나로, 둥근 따옴표를 곧은 따옴표로, `**`·`__`·백틱 제거입니다. 정규화 후 10자 미만인 인용은 실패로 봅니다. 유사도(퍼지) 비교는 하지 않습니다. 통과한 인용은 LLM이 쓴 문자열이 아니라 원문에서 잘라 낸 해당 구간을 저장합니다.
+- **문서 단위 부분 성공**: 검증은 문서마다 합니다. 실패한 문서만 오류 목록과 함께 1회 다시 쓰게 하고(그 응답에서 실패 목록에 없는 slug는 무시), 그래도 실패한 문서는 반영하지 않고 `result_summary.failed_pages`에 남깁니다. 통과한 문서가 하나도 없을 때만 Job을 `CITATION_VERIFICATION_FAILED`로 실패시키며, 이때 위키는 바뀌지 않습니다. 같은 응답에 같은 slug가 둘 이상이면 둘째부터 실패로 봅니다.
+- **재컴파일(upsert)**: 이미 있는 slug면 그 `wiki_page`에 새 버전(`author_type=llm`)을 추가하고, 문서 제목은 바꾸지 않습니다. 최종 본문·`category`·관계가 현재 버전과 모두 같으면 새 버전을 만들지 않습니다(no-op). 사용자가 직접 요청한 컴파일이므로 `user_edited=True` 문서도 갱신하며(자동 덮어쓰기가 아님, 이전 버전은 롤백으로 복구), `user_edited` 값은 바꾸지 않습니다. LLM을 기다리는 동안 그 문서에 새 버전이 생겼으면 덮어쓰지 않고 `failed_pages`에 `VERSION_CONFLICT`로 남깁니다.
+- **내부 링크 자동 연결** (FR-08, `backend/wiki/compiler/links.py`): 저장 직전에 기존 문서와 같은 Job에서 통과한 문서의 제목(“X (Y)” 형식이면 X도)을 본문에서 찾아, 문서마다 첫 등장 1회만 `[[slug|표시제목]]`으로 바꿉니다. 긴 제목을 먼저 찾고, 제목줄·코드·기존 링크·자기 자신·마커 바로 앞은 건너뜁니다. 존재하지 않는 slug를 가리키는 링크는 표시제목(없으면 slug)만 남깁니다.
 - **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 아래 `category`뿐입니다. API 토큰 등 자격 정보는 넣지 않습니다.
 - **`category`**: 선택 필드입니다. 스키마의 `categories[].name`(§8.3) 중 하나이며 `wiki_version.metadata_json`의 `category` 키로 저장합니다. 생략했거나 스키마에 없는 이름이면 저장하지 않습니다.
 - **`relations`**: 선택 필드이며 항목마다 `wiki_relation` 행 하나로 저장합니다(`docs/DB_SPEC.md` §12). `relation_type`이 스키마의 `relation_types`(§8.3)에 없거나, `target_slug`의 `WikiPage`가 없거나(같은 Job에서 만드는 문서는 있는 것으로 봅니다), 자기 자신을 가리키는 항목은 저장하지 않고 버립니다. 출처와 달리 이 때문에 Job을 실패시키지 않습니다.
