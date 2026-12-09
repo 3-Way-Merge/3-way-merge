@@ -1,4 +1,5 @@
 import hashlib
+import json
 import pathlib
 import re
 import subprocess
@@ -86,6 +87,29 @@ def test_loaddata_demo_creates_five_pages_with_current_versions():
         assert WikiVersion.objects.filter(
             wiki_page=page, version_no=page.current_version_no
         ).exists(), page.slug
+
+
+@pytest.mark.django_db
+def test_loaddata_demo_preset_schemas_match_api_example_and_versions_use_first():
+    _load_demo()
+    examples = json.loads((ROOT / "docs" / "contracts" / "api_examples.json").read_text("utf-8"))
+    expected = examples["GET /api/schemas/"]["examples"][0]["body"]["results"]
+    schemas = apps.get_model("wiki", "WikiSchema").objects.order_by("id")
+    actual = [
+        {
+            "id": str(s.id),
+            "name": s.name,
+            "mode": s.mode,
+            "revision": s.revision,
+            "rules_json": s.rules_json,
+            "created_at": s.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        for s in schemas
+    ]
+    assert actual == expected
+    versions = apps.get_model("wiki", "WikiVersion").objects.all()
+    assert versions.count() == 5
+    assert {str(v.schema_id) for v in versions} == {expected[0]["id"]}
 
 
 @pytest.mark.django_db
