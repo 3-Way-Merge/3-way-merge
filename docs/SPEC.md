@@ -195,9 +195,9 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `GET` | `/api/schemas/` | 스키마 목록 조회 | `created_at`, `id` 오름차순 |
 | `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18) |
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
-| `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id` |
+| `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
-| `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | |
+| `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
 | `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3 |
 | `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인 |
@@ -249,6 +249,8 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 - **출처 마커 규약**: 본문의 출처 마커 `[n]`과 `sentences[].sentence_id` `s{n}`은 1:1로 대응합니다. `sentences`는 본문의 모든 문장이 아니라 "마커가 붙은 출처 단위" 목록이며, 문장 텍스트는 같은 줄의 직전 마커 끝(없으면 줄 시작, 목록·제목·인용 기호 제외)부터 그 마커 앞까지입니다. 저장하는 `sentences_json.text`는 항상 최종 `body_md`에서 이 규칙(`backend/wiki/sentences.py`)으로 다시 만듭니다.
   - 마커로 보지 않는 것: 코드 블록·인라인 코드 안, `[1](url)`, `[1]: url`, `[[2024]]`, `[t][1]`, `\[1]`. 그래서 마커는 `]` 바로 뒤에 올 수 없습니다(`[1][2]`, `[[slug]][1]` 금지). 근거가 여럿이면 마커 하나에 `citations`를 여러 개 답니다. 같은 번호가 다시 나오면 첫 번째만 씁니다.
   - 프론트엔드는 `[n]`을 클릭하면 상세 응답의 `sentences`에서 `s{n}`을 찾아 출처 팝오버·패널을 엽니다.
+  - 직접 편집 저장(`PUT /api/wiki/pages/{page_id}/`)은 LLM을 부르지 않고 번호도 다시 매기지 않습니다. 직전 버전에 `s{n}`이 있던 마커만 문장으로 남기고 그 출처를 이어받으며, 텍스트가 바뀐 문장은 `user_edited=true`가 됩니다. 마커를 지우면 그 문장과 출처도 빠지고, 직전 버전에 없던 번호의 마커는 문장으로 만들지 않습니다. 본문이 직전 버전과 같으면 새 버전을 만들지 않고 현재 상태를 돌려줍니다.
+  - 웹 에디터는 마크다운 원문 그대로 저장해야 합니다. `[`를 `\[`로 바꾸는 직렬화기를 거치면 마커와 `[[slug]]` 링크가 모두 사라집니다.
 - **인용 일치 규칙** (`backend/wiki/validator/citations.py`): `source_chunk_id`는 이번 컴파일 입력 원문의 청크여야 하고, `quote_text`는 정규화 후 그 청크 `body_text`의 부분 문자열이어야 합니다. 정규화는 NFC, 연속 공백을 공백 하나로, 둥근 따옴표를 곧은 따옴표로, `**`·`__`·백틱 제거입니다. 정규화 후 10자 미만인 인용은 실패로 봅니다. 유사도(퍼지) 비교는 하지 않습니다. 통과한 인용은 LLM이 쓴 문자열이 아니라 원문에서 잘라 낸 해당 구간을 저장합니다.
 - **문서 단위 부분 성공**: 검증은 문서마다 합니다. 실패한 문서만 오류 목록과 함께 1회 다시 쓰게 하고(그 응답에서 실패 목록에 없는 slug는 무시), 그래도 실패한 문서는 반영하지 않고 `result_summary.failed_pages`에 남깁니다. 통과한 문서가 하나도 없을 때만 Job을 `CITATION_VERIFICATION_FAILED`로 실패시키며, 이때 위키는 바뀌지 않습니다. 같은 응답에 같은 slug가 둘 이상이면 둘째부터 실패로 봅니다.
 - **재컴파일(upsert)**: 이미 있는 slug면 그 `wiki_page`에 새 버전(`author_type=llm`)을 추가하고, 문서 제목은 바꾸지 않습니다. 최종 본문·`category`·관계가 현재 버전과 모두 같으면 새 버전을 만들지 않습니다(no-op). 사용자가 직접 요청한 컴파일이므로 `user_edited=True` 문서도 갱신하며(자동 덮어쓰기가 아님, 이전 버전은 롤백으로 복구), `user_edited` 값은 바꾸지 않습니다. LLM을 기다리는 동안 그 문서에 새 버전이 생겼으면 덮어쓰지 않고 `failed_pages`에 `VERSION_CONFLICT`로 남깁니다.
