@@ -117,7 +117,7 @@ def _save(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, codes)
             if page is None and slug not in snapshot:
                 page = WikiPage.objects.create(slug=slug, title=out.title, current_version_no=0)
                 new_slugs.add(slug)
-            elif page is None or page.current_version_no != snapshot[slug]:
+            elif page is None or page.current_version_no != snapshot.get(slug):
                 codes[slug] = "VERSION_CONFLICT"
                 continue
             locked[slug] = page
