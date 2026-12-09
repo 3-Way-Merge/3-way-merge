@@ -1,4 +1,4 @@
-# LLM Wiki & Dreaming (`3-way-merge`)
+# LLM Wiki & Dreaming (`wikify`)
 
 Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기반으로 개념별 위키로 자동 컴파일·갱신(Dreaming)하고, 출처 기반 하이브리드 RAG 챗봇을 제공하는 웹 서비스입니다.
 
@@ -40,7 +40,7 @@ Notion 필기와 관심 토픽 문서(뉴스·이슈·논문)를 스키마 기�
 ## Monorepo 폴더 구조
 
 ```text
-3-way-merge/
+wikify/
 ├── AGENTS.md                   # [공동] AI 에이전트 · 팀 병렬 개발 규칙 (필독)
 ├── CLAUDE.md                   # AGENTS.md symlink (Claude Code용)
 ├── README.md                   # [공동] 프로젝트 안내 및 폴더 소유권
