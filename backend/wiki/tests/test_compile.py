@@ -1,0 +1,152 @@
+import pytest
+from django.core.management import call_command
+from langchain_core.exceptions import OutputParserException
+
+from wiki import llm
+from wiki.compiler import mock
+from wiki.compiler.output import LlmCompileResult
+from wiki.compiler.service import compile_sources, load_sources
+from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
+from wiki.models import WikiCitation, WikiPage, WikiVersion
+
+DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
+SCHEMA_ID = "00000005-0000-4000-8000-000000000001"
+
+
+@pytest.fixture
+def demo(db):
+    call_command("loaddata", "demo", verbosity=0)
+
+
+def _counts():
+    return WikiPage.objects.count(), WikiVersion.objects.count(), WikiCitation.objects.count()
+
+
+def _mock_output():
+    return mock.compile_result(load_sources(DOC_IDS), {"sections": ["개요"]})
+
+
+def _fake_llm(monkeypatch, *responses):
+    """실제 LLM 경로에서 응답을 차례대로 돌려준다. 예외면 그대로 낸다."""
+    monkeypatch.setattr("django.conf.settings.USE_MOCK_LLM", False)
+    calls = iter(responses)
+
+    def invoke(messages, schema):
+        response = next(calls)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    monkeypatch.setattr(llm, "invoke_structured", invoke)
+
+
+def test_mock_compile_creates_cited_pages_and_reindexes_each(
+    demo, django_capture_on_commit_callbacks, reindex_calls
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    pages = WikiPage.objects.filter(pk__in=summary["wiki_page_ids"])
+    assert summary["sources_read"] == 2
+    assert summary["pages_created"] == 2 and summary["failed_pages"] == []
+    assert summary["schema_id"] == SCHEMA_ID
+    assert sorted(reindex_calls) == sorted(summary["wiki_page_ids"])
+    for page in pages:
+        version = WikiVersion.objects.get(wiki_page=page, version_no=1)
+        assert version.author_type == "llm" and str(version.schema_id) == SCHEMA_ID
+        assert [s["sentence_id"] for s in version.sentences_json] == ["s1", "s2", "s3"]
+        for citation in WikiCitation.objects.filter(wiki_version=version):
+            assert citation.quote_text in citation.source_chunk.body_text
+
+
+def test_same_input_again_creates_no_new_version(demo):
+    compile_sources(DOC_IDS, SCHEMA_ID)
+    before = _counts()
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert _counts() == before
+    assert summary["pages_created"] == 0 and summary["pages_updated"] == 0
+
+
+def test_existing_titles_in_body_become_links(demo):
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    bodies = WikiVersion.objects.filter(wiki_page_id__in=summary["wiki_page_ids"])
+    assert any("[[" in v.body_md for v in bodies)
+
+
+def test_forged_quote_fails_after_one_repair_and_keeps_wiki(demo, monkeypatch):
+    forged = _mock_output()
+    forged.pages[0].sentences[0].citations[
+        0
+    ].quote_text = "원문에 없는 위조 인용문입니다만 충분히 깁니다."
+    forged.pages = forged.pages[:1]
+    _fake_llm(monkeypatch, forged, forged)
+    before = _counts()
+
+    with pytest.raises(CitationVerificationFailed):
+        compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert _counts() == before
+
+
+def test_one_bad_page_is_reported_and_good_page_is_saved(demo, monkeypatch):
+    output = _mock_output()
+    output.pages[1].slug = "Bad Slug"
+    _fake_llm(monkeypatch, output, LlmCompileResult(pages=[output.pages[1]]))
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 1
+    assert summary["failed_pages"] == [{"slug": "Bad Slug", "error_code": "LLM_OUTPUT_INVALID"}]
+
+
+def test_broken_llm_output_twice_fails_and_keeps_wiki(demo, monkeypatch):
+    class _BrokenModel:
+        def with_structured_output(self, schema):
+            return self
+
+        def invoke(self, messages):
+            raise OutputParserException("not json")
+
+    monkeypatch.setattr("django.conf.settings.USE_MOCK_LLM", False)
+    monkeypatch.setattr(llm, "init_chat_model", lambda *a, **k: _BrokenModel())
+    before = _counts()
+
+    with pytest.raises(LlmOutputInvalid):
+        compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert _counts() == before
+
+
+def test_page_edited_while_llm_runs_is_skipped_as_version_conflict(demo, monkeypatch):
+    output = _mock_output()
+    output.pages[0].slug = "rag"
+
+    def edit_then_answer(messages, schema):
+        WikiPage.objects.filter(slug="rag").update(current_version_no=2)
+        return output
+
+    monkeypatch.setattr("django.conf.settings.USE_MOCK_LLM", False)
+    monkeypatch.setattr(llm, "invoke_structured", edit_then_answer)
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert {"slug": "rag", "error_code": "VERSION_CONFLICT"} in summary["failed_pages"]
+    assert not WikiVersion.objects.filter(wiki_page__slug="rag", version_no=3).exists()
+
+
+def test_prompt_contains_selected_schema_sections(demo, monkeypatch):
+    seen = {}
+
+    def capture(messages, schema):
+        seen["text"] = "\n".join(content for _, content in messages)
+        return _mock_output()
+
+    monkeypatch.setattr("django.conf.settings.USE_MOCK_LLM", False)
+    monkeypatch.setattr(llm, "invoke_structured", capture)
+
+    compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert "핵심 원리" in seen["text"] and "00000004-0000-4000-8000-000001000002" in seen["text"]
