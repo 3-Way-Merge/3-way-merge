@@ -7,7 +7,7 @@ from wiki.compiler import mock
 from wiki.compiler.output import CompiledRelation, LlmCompileResult
 from wiki.compiler.service import compile_sources, load_sources
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
-from wiki.models import WikiCitation, WikiPage, WikiVersion
+from wiki.models import WikiCitation, WikiPage, WikiSchema, WikiVersion
 from wiki.versions import create_version, current_version, relations_of
 
 DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
@@ -219,15 +219,20 @@ def test_same_body_with_different_citation_creates_new_version(demo):
 
 
 def test_relations_and_category_outside_schema_are_dropped_on_save(demo, monkeypatch):
+    # 고정 3종이 아니라 스키마의 relation_types와 대조하는지 보려고 contrasts를 뺀다
+    schema = WikiSchema.objects.get(pk=SCHEMA_ID)
+    rules = schema.rules_json
+    rules["relation_types"] = [r for r in rules["relation_types"] if r["type"] != "contrasts"]
+    schema.save()
     output = _mock_output()
     first, second = output.pages
     first.category, second.category = "검색", "스키마에 없는 분류"
     first.relations = [
         CompiledRelation(target_slug=second.slug, relation_type="prerequisite"),  # 같은 Job
         CompiledRelation(target_slug="rag", relation_type="broader"),
-        CompiledRelation(target_slug="rag", relation_type="related"),  # 없는 유형
+        CompiledRelation(target_slug="rag", relation_type="contrasts"),  # 스키마에 없는 유형
         CompiledRelation(target_slug="ghost", relation_type="broader"),  # 없는 문서
-        CompiledRelation(target_slug=first.slug, relation_type="contrasts"),  # 자기 자신
+        CompiledRelation(target_slug=first.slug, relation_type="prerequisite"),  # 자기 자신
     ]
     _fake_llm(monkeypatch, output)
 

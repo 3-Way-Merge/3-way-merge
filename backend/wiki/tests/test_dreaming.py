@@ -19,7 +19,7 @@ from wiki.compiler.output import (
     LlmDreamingUpdate,
 )
 from wiki.errors import CitationVerificationFailed
-from wiki.models import Job, Proposal, WikiPage, WikiVersion
+from wiki.models import Job, Proposal, WikiPage, WikiSchema, WikiVersion
 from wiki.services import (
     _check_op,
     _new_chunks,
@@ -386,12 +386,26 @@ def test_new_page_dropped_by_final_check_leaves_source_for_next_run(demo, monkey
 
 
 def test_new_pages_use_latest_succeeded_compile_schema_else_concept_preset(demo):
+    # pk가 시드보다 앞서고 revision이 높은 같은 이름의 개정판이 있어도 시드 프리셋을 쓴다
+    WikiSchema.objects.create(
+        id="00000005-0000-4000-8000-000000000000",
+        name="개념 위키",
+        mode="preset",
+        revision=2,
+        rules_json={},
+    )
     assert run_dreaming()["schema_id"] == "00000005-0000-4000-8000-000000000001"
 
     now = timezone.now()
-    for schema_no, status, ago in ((2, "succeeded", 2), (3, "succeeded", 1), (1, "failed", 0)):
+    jobs = (
+        ("compile", 2, "succeeded", 3),
+        ("compile", 3, "succeeded", 2),
+        ("compile", 1, "failed", 1),
+        ("dreaming", 2, "succeeded", 0),  # Dreaming 요약에도 schema_id가 있다
+    )
+    for job_type, schema_no, status, ago in jobs:
         Job.objects.create(
-            job_type="compile",
+            job_type=job_type,
             input_hash=str(schema_no),
             status=status,
             result_summary={"schema_id": f"00000005-0000-4000-8000-00000000000{schema_no}"},
