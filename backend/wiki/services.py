@@ -1,12 +1,39 @@
-"""wiki 서비스 함수: 직접 편집 저장(F08). 뷰·내부 엔드포인트·테스트가 같은 함수를 쓴다."""
+"""wiki 서비스 함수: 직접 편집 저장(F08), 야간 Dreaming(F09).
 
+뷰·내부 엔드포인트·테스트가 같은 함수를 쓴다.
+"""
+
+import hashlib
+import logging
+
+from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from wiki.errors import VersionConflict
-from wiki.models import WikiCitation, WikiPage, WikiVersion
-from wiki.sentences import carry_sentences
+from collector.models import SourceChunk, SourceVersion
+from search_rag import contracts
+from wiki import llm
+from wiki.compiler import mock, prompt
+from wiki.compiler.output import LlmDreamingOp, LlmDreamingResult, LlmDreamingUpdate
+from wiki.compiler.service import check_pages, save_pages
+from wiki.errors import CitationVerificationFailed, LlmOutputInvalid, VersionConflict
+from wiki.jobs import find_active_job, start_job
+from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
+from wiki.sentences import (
+    MARKER,
+    append_sentence,
+    build_sentences,
+    carry_sentences,
+    next_marker_no,
+)
+from wiki.validator.citations import match_quote
 from wiki.versions import create_version, current_version, relations_of
+
+logger = logging.getLogger(__name__)
+
+CANDIDATE_PAGES = 3
+# Dreaming은 입력과 상관없이 한 번에 하나만 돌도록 고정 키를 쓴다
+DREAMING_HASH = hashlib.sha256(b"dreaming").hexdigest()
 
 
 def save_user_edit(
@@ -50,3 +77,270 @@ def save_user_edit(
         if version is None:
             page.refresh_from_db()
     return page
+
+
+def start_dreaming() -> Job:
+    """Dreaming Job을 시작한다. 대기·실행 중인 Dreaming이 있으면 그 Job을 돌려준다."""
+    return find_active_job(Job.JobType.DREAMING, DREAMING_HASH) or start_job(
+        Job.JobType.DREAMING, DREAMING_HASH, run_dreaming
+    )
+
+
+def run_dreaming() -> dict:
+    """새 원문마다 관련 위키와 대조해 보강은 자동 반영하고, 충돌·삭제·보호 문서는 Proposal로 만든다.
+
+    원문 하나를 트랜잭션 하나로 처리한다. 실패한 원문은 흔적 없이 남아 다음 실행에서 다시 고른다.
+    성공한 원문이 하나도 없을 때만 첫 예외를 다시 낸다 (docs/SPEC.md §8.2).
+    """
+    schema = new_page_schema()
+    versions = select_sources()
+    summary = {
+        "sources_read": 0,
+        "pages_created": 0,
+        "pages_updated": 0,
+        "proposals_created": 0,
+        "source_version_ids": [],
+        "failed_source_version_ids": [],
+        "wiki_version_ids": [],
+        "schema_id": str(schema.id),
+    }
+    first_error = None
+    for version in versions:
+        try:
+            stats = _dream_one(version, schema)
+        except Exception as exc:
+            logger.error("Dreaming failed for source %s with %s", version.id, type(exc).__name__)
+            summary["failed_source_version_ids"].append(str(version.id))
+            first_error = first_error or exc
+            continue
+        summary["source_version_ids"].append(str(version.id))
+        for key, value in stats.items():
+            summary[key] += value
+    summary["sources_read"] = len(summary["source_version_ids"])
+    if first_error is not None and not summary["source_version_ids"]:
+        raise first_error
+    return summary
+
+
+def select_sources() -> list[SourceVersion]:
+    """아직 처리하지 않은 원문 최신 버전.
+
+    어느 위키 버전에도 인용되지 않았고, 성공한 Dreaming의 처리 목록에도 없는 것만 고른다.
+    """
+    done = set()
+    for summary in Job.objects.filter(
+        job_type=Job.JobType.DREAMING, status=Job.Status.SUCCEEDED
+    ).values_list("result_summary", flat=True):
+        done.update((summary or {}).get("source_version_ids", []))
+    done.update(
+        str(pk)
+        for pk in WikiCitation.objects.values_list("source_chunk__source_version_id", flat=True)
+    )
+    latest = (
+        SourceVersion.objects.select_related("document")
+        .order_by("document_id", "-version_no")
+        .distinct("document_id")
+    )
+    return sorted((v for v in latest if str(v.id) not in done), key=lambda v: v.created_at)
+
+
+def new_page_schema() -> WikiSchema:
+    """Dreaming이 새 문서에 쓸 스키마: 최근 성공한 컴파일의 스키마, 없으면 프리셋 `개념 위키`.
+
+    직접 편집·롤백 버전의 스키마를 따르지 않아야 사용자가 고른 스키마로 되돌아가지 않는다.
+    """
+    summary = (
+        Job.objects.filter(job_type=Job.JobType.COMPILE, status=Job.Status.SUCCEEDED)
+        .order_by("-finished_at")
+        .values_list("result_summary", flat=True)
+        .first()
+    )
+    schema = WikiSchema.objects.filter(pk=(summary or {}).get("schema_id")).first()
+    return schema or WikiSchema.objects.get(mode=WikiSchema.Mode.PRESET, name="개념 위키")
+
+
+def _new_chunks(version: SourceVersion) -> list[SourceChunk]:
+    """이전 버전에 같은 문단이 있던 청크는 뺀다. 원문 v2에서 바뀐 부분만 대조하기 위함이다."""
+    seen = {
+        " ".join(text.split())
+        for text in SourceChunk.objects.filter(
+            source_version__document_id=version.document_id,
+            source_version__version_no__lt=version.version_no,
+        ).values_list("body_text", flat=True)
+    }
+    chunks = SourceChunk.objects.filter(source_version=version).order_by("ordinal")
+    return [c for c in chunks if " ".join(c.body_text.split()) not in seen]
+
+
+def _candidates(document, chunks) -> list[tuple[WikiPage, WikiVersion]]:
+    """원문과 관련된 위키 문서 상위 3개와 그 현재 버전 (`search_wiki` 결과 순서)."""
+    query = " ".join([document.title, *(c.body_text for c in chunks[:3])])
+    hits = contracts.search_wiki(query, top_k=CANDIDATE_PAGES * 3)
+    ids = list(dict.fromkeys(str(hit["wiki_page_id"]) for hit in hits))[:CANDIDATE_PAGES]
+    pages = {str(p.pk): p for p in WikiPage.objects.filter(pk__in=ids)}
+    return [(pages[i], current_version(pages[i])) for i in ids if i in pages]
+
+
+def _generate_dreaming(messages, document, chunks, candidates) -> LlmDreamingResult:
+    if settings.USE_MOCK_LLM:
+        return mock.dreaming_result(document, chunks, [page for page, _ in candidates])
+    try:
+        return llm.invoke_structured(messages, LlmDreamingResult)
+    except LlmOutputInvalid:
+        return llm.invoke_structured(messages, LlmDreamingResult)
+
+
+def _dream_one(version: SourceVersion, schema: WikiSchema) -> dict:
+    stats = {"pages_created": 0, "pages_updated": 0, "proposals_created": 0, "wiki_version_ids": []}
+    chunks = _new_chunks(version)
+    if not chunks:
+        return stats
+    chunk_texts = {str(c.id): c.body_text for c in chunks}
+    candidates = _candidates(version.document, chunks)
+    pages = list(WikiPage.objects.order_by("title", "id"))
+    messages = prompt.build_dreaming_messages(
+        schema.rules_json, version.document, chunks, candidates, pages
+    )
+    result = _generate_dreaming(messages, version.document, chunks, candidates)
+    errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
+    if errors:
+        repair = prompt.build_repair_messages(messages, [(result.model_dump(), errors)])
+        result = _generate_dreaming(repair, version.document, chunks, candidates)
+        errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
+        if errors:
+            raise CitationVerificationFailed()
+    if not result.relevant:
+        return stats
+    snapshots = {page.slug: page for page, _ in candidates}
+    with transaction.atomic():
+        for update in result.updates:
+            _apply_update(update, snapshots[update.slug], stats)
+        if new_pages:
+            saved = save_pages(new_pages, {}, schema, {})
+            stats["pages_created"] += saved["pages_created"]
+            stats["wiki_version_ids"] += [
+                str(current_version(page).id)
+                for page in WikiPage.objects.filter(pk__in=saved["wiki_page_ids"])
+            ]
+    return stats
+
+
+def _check_dreaming(result: LlmDreamingResult, candidates, chunk_texts) -> tuple[list[str], dict]:
+    """출처·대상 문장 오류 목록과, 검증을 통과한 새 문서({slug: CompileOutput})."""
+    if not result.relevant:
+        return [], {}
+    errors = []
+    sentence_ids = {
+        page.slug: {s["sentence_id"] for s in version.sentences_json}
+        for page, version in candidates
+    }
+    for update in result.updates:
+        if update.slug not in sentence_ids:
+            errors.append(f"{update.slug}: 후보 문서가 아닙니다.")
+            continue
+        for i, op in enumerate(update.ops):
+            for error in _check_op(op, sentence_ids[update.slug], chunk_texts):
+                errors.append(f"{update.slug} ops[{i}]: {error}")
+    # 이미 있는 slug의 새 문서는 만들지 않는다 (기존 문서 갱신은 updates로만 한다)
+    existing = set(WikiPage.objects.values_list("slug", flat=True))
+    passed = {}
+    fresh = [page for page in result.new_pages if page.slug not in existing]
+    for raw, page_errors, _ in check_pages(fresh, chunk_texts, passed):
+        errors += [f"새 문서 {raw.slug}: {e}" for e in page_errors]
+    return errors, passed
+
+
+def _check_op(op: LlmDreamingOp, sentence_ids: set[str], chunk_texts) -> list[str]:
+    """op를 검사하고 통과한 인용문은 원문 구간으로 바꾼다. text·section_title은 한 줄로 만든다."""
+    if op.op not in ("add", "replace", "delete"):
+        return [f"op {op.op}는 add·replace·delete 중 하나가 아닙니다."]
+    op.text = " ".join(MARKER.sub("", op.text).split()).lstrip("# ")
+    op.section_title = " ".join((op.section_title or "").replace("#", " ").split()) or None
+    errors = []
+    if op.op == "add":
+        op.sentence_id = None
+    elif op.sentence_id not in sentence_ids:
+        errors.append(f"후보 문서에 없는 sentence_id {op.sentence_id}")
+    if op.op != "delete" and not op.text:
+        errors.append("text가 비었습니다.")
+    if op.op != "delete" and not op.citations:
+        errors.append("citations가 없습니다.")
+    for citation in op.citations:
+        if citation.source_chunk_id not in chunk_texts:
+            errors.append(f"입력 원문에 없는 source_chunk_id {citation.source_chunk_id}")
+            continue
+        span = match_quote(citation.quote_text, chunk_texts[citation.source_chunk_id])
+        if span is None:
+            errors.append(f"quote_text가 청크 {citation.source_chunk_id} 본문과 다릅니다.")
+        else:
+            citation.quote_text = span
+    return errors
+
+
+def _apply_update(update: LlmDreamingUpdate, snapshot: WikiPage, stats: dict) -> None:
+    """add는 자동 반영하고, replace·delete와 보호 문서의 모든 op는 Proposal로 만든다.
+
+    LLM을 기다리는 동안 `user_edited`가 켜졌으면 그 문서도 보호 문서로 본다. 자동 버전을 먼저 만든
+    뒤 Proposal을 만들어 제안의 기준 버전이 새 현재 버전이 되게 한다.
+    """
+    page = WikiPage.objects.select_for_update().get(pk=snapshot.pk)
+    current = current_version(page)
+    protected = page.user_edited or snapshot.user_edited
+    auto = [] if protected else [op for op in update.ops if op.op == "add"]
+    if auto:
+        old = {s["sentence_id"]: s for s in current.sentences_json}
+        body, added = current.body_md, []
+        for op in auto:
+            n = next_marker_no(body, old)
+            body = append_sentence(body, op.section_title, op.text, n)
+            added += [(f"s{n}", c.source_chunk_id, c.quote_text) for c in op.citations]
+        new_ids = {sid for sid, _, _ in added}
+        version = create_version(
+            page,
+            schema_id=current.schema_id,
+            body_md=body,
+            sentences=[
+                {**s, "user_edited": old.get(s["sentence_id"], {}).get("user_edited", False)}
+                for s in build_sentences(body)
+                if s["sentence_id"] in old or s["sentence_id"] in new_ids
+            ],
+            citations=[
+                (c.sentence_id, str(c.source_chunk_id), c.quote_text)
+                for c in WikiCitation.objects.filter(wiki_version=current)
+            ]
+            + added,
+            relations=relations_of(current),
+            metadata=current.metadata_json,
+            change_summary=update.change_summary,
+            author_type=WikiVersion.AuthorType.LLM,
+        )
+        stats["pages_updated"] += 1
+        stats["wiki_version_ids"].append(str(version.id))
+    base = current_version(page)
+    texts = {s["sentence_id"]: s["text"] for s in base.sentences_json}
+    auto_ids = {id(op) for op in auto}
+    for op in update.ops:
+        if id(op) in auto_ids or (op.op != "add" and op.sentence_id not in texts):
+            continue  # 자동 반영했거나, 잠그기 전 직접 편집으로 대상 문장이 사라졌다
+        if protected:
+            reason = Proposal.Reason.USER_EDITED
+        else:
+            reason = Proposal.Reason.CONFLICT if op.op == "replace" else Proposal.Reason.DELETE
+        Proposal.objects.create(
+            wiki_page=page,
+            base_version=base,
+            reason=reason,
+            candidate_json={
+                "before_text": texts.get(op.sentence_id, ""),
+                "after_text": "" if op.op == "delete" else op.text,
+                "citations": [
+                    {"source_chunk_id": c.source_chunk_id, "quote_text": c.quote_text}
+                    for c in op.citations
+                ],
+                "op": op.op,
+                "sentence_id": op.sentence_id,
+                "section_title": op.section_title,
+                "change_summary": update.change_summary,
+            },
+        )
+        stats["proposals_created"] += 1

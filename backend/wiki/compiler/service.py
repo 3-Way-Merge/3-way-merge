@@ -54,18 +54,18 @@ def compile_sources(source_document_ids: list[str], schema_id: str) -> dict:
     messages = prompt.build_messages(rules, sources, pages, _related_bodies(pages, chunk_texts))
 
     passed: dict[str, CompileOutput] = {}
-    failed = _check(_generate(messages, sources, rules).pages, chunk_texts, passed)
+    failed = check_pages(_generate(messages, sources, rules).pages, chunk_texts, passed)
     retry = {raw.slug: (raw, errors) for raw, errors, _ in failed if raw.slug not in passed}
     if retry:
         repair = prompt.build_repair_messages(
             messages, [(raw.model_dump(), errors) for raw, errors in retry.values()]
         )
         repaired = [raw for raw in _generate(repair, sources, rules).pages if raw.slug in retry]
-        failed += _check(repaired, chunk_texts, passed)
+        failed += check_pages(repaired, chunk_texts, passed)
     if not passed:
         raise CitationVerificationFailed()
     codes = {raw.slug: code for raw, _, code in failed if raw.slug not in passed}
-    return {"sources_read": len(sources), **_save(passed, snapshot, schema, codes)}
+    return {"sources_read": len(sources), **save_pages(passed, snapshot, schema, codes)}
 
 
 def load_sources(document_ids) -> list[tuple[SourceDocument, list[SourceChunk]]]:
@@ -101,7 +101,9 @@ def _generate(messages, sources, rules: dict) -> LlmCompileResult:
         return llm.invoke_structured(messages, LlmCompileResult)
 
 
-def _check(raw_pages: list[LlmPage], chunk_texts, passed) -> list[tuple[LlmPage, list[str], str]]:
+def check_pages(
+    raw_pages: list[LlmPage], chunk_texts, passed
+) -> list[tuple[LlmPage, list[str], str]]:
     """통과한 문서는 `passed`에 넣고, 실패한 문서는 (원본, 오류 목록, 에러 코드)로 돌려준다."""
     failed = []
     for raw in raw_pages:
@@ -122,7 +124,7 @@ def _check(raw_pages: list[LlmPage], chunk_texts, passed) -> list[tuple[LlmPage,
     return failed
 
 
-def _save(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, codes) -> dict:
+def save_pages(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, codes) -> dict:
     rules = schema.rules_json
     category_names = {c["name"] for c in rules.get("categories", [])}
     relation_types = {r["type"] for r in rules.get("relation_types", [])}

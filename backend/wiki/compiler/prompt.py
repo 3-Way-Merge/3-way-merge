@@ -46,3 +46,33 @@ def build_repair_messages(messages, failed: list[tuple[dict, list[str]]]):
         + report
     )
     return [*messages, ("human", request)]
+
+
+DREAMING_SYSTEM = """너는 기존 위키를 새 원문으로 갱신하는 편집자다. 아래 규칙을 지켜 답한다.
+- 새 원문이 위키 주제와 관계없으면 relevant=false, updates와 new_pages는 빈 목록으로 답한다.
+- updates: 후보 문서마다 바꿀 점을 ops로 낸다. 기존 문장을 바꿔 말하기만 하는 수정은 하지 않는다.
+  - add: 기존 내용과 모순되지 않는 새 사실·예시. section_title에 넣을 소제목을 쓴다.
+  - replace: 원문과 충돌하는 기존 문장. sentence_id와 바꿀 text를 쓴다.
+  - delete: 원문에 비춰 틀렸거나 낡은 기존 문장. sentence_id를 쓴다.
+- text는 줄바꿈과 [n] 마커가 없는 한 문장이다. add·replace는 citations가 1개 이상 필요하다.
+- source_chunk_id는 아래 청크 id 중 하나만 쓴다. quote_text는 그 청크 본문에서 10자 이상을
+  글자 그대로 복사한다.
+- new_pages: 어떤 기존 문서에도 맞지 않는 새 개념만 컴파일 형식으로 만든다.
+  출처 마커 [n]과 sentences s{n}은 1:1이고, 마커는 `]` 바로 뒤에 쓰지 않는다."""
+
+
+def build_dreaming_messages(rules: dict, document, chunks, candidates, pages):
+    """`candidates`는 (WikiPage, 현재 WikiVersion) 목록, `pages`는 전체 WikiPage 목록이다."""
+    parts = [
+        "## 새 문서용 스키마 규칙\n" + json.dumps(rules, ensure_ascii=False),
+        "## 기존 위키 문서 (slug | 제목)\n"
+        + ("\n".join(f"{p.slug} | {p.title}" for p in pages) or "(없음)"),
+    ]
+    for page, version in candidates:
+        lines = "\n".join(f"{s['sentence_id']}: {s['text']}" for s in version.sentences_json)
+        parts.append(
+            f"## 후보 문서: {page.slug} | {page.title}\n{version.body_md}\n\n문장 목록:\n{lines}"
+        )
+    chunk_lines = "\n".join(f"[chunk {c.id}]\n{c.body_text}" for c in chunks)
+    parts.append(f"## 새 원문: {document.title}\n{chunk_lines}")
+    return [("system", DREAMING_SYSTEM), ("human", "\n\n".join(parts))]

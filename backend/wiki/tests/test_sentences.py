@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-from wiki.sentences import parse_markers
+from wiki.sentences import append_sentence, next_marker_no, parse_markers
 
 WIKI_DIR = pathlib.Path(__file__).resolve().parents[2] / "seeds" / "wiki"
 
@@ -49,3 +49,23 @@ def test_non_marker_brackets_are_ignored(body):
 
 def test_duplicate_marker_keeps_first_only():
     assert _texts("가 문장.[1] 나 문장.[1]") == [(1, "가 문장.")]
+
+
+BODY = "## 개요\nA 문장이다.[1]\n\n## 장점\nB 문장이다.[2]\n\n## 단점\nD 문장이다.[4]"
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        ("장점", "## 장점\nB 문장이다.[2] 새 문장.[5]\n\n## 단점"),
+        ("새 섹션", "D 문장이다.[4]\n\n## 새 섹션\n새 문장.[5]\n"),
+        (None, "D 문장이다.[4] 새 문장.[5]\n"),
+    ],
+)
+def test_append_sentence_goes_to_end_of_section_or_new_section(section, expected):
+    assert expected in append_sentence(BODY, section, "새 문장.", 5)
+
+
+def test_append_sentence_fills_empty_section_and_numbers_after_largest():
+    assert append_sentence("## 개요\n", "개요", "첫 문장.", 1) == "## 개요\n첫 문장.[1]\n"
+    assert next_marker_no(BODY, ["s1", "s7"]) == 8

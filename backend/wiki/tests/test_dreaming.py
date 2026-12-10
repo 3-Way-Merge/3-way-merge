@@ -1,0 +1,238 @@
+import hashlib
+import pathlib
+import re
+
+import pytest
+from django.core.management import call_command
+from rest_framework.test import APIClient
+
+from collector.models import SourceChunk, SourceDocument, SourceVersion
+from search_rag import contracts
+from wiki import llm
+from wiki.compiler.output import (
+    LlmCitation,
+    LlmDreamingOp,
+    LlmDreamingResult,
+    LlmDreamingUpdate,
+)
+from wiki.errors import CitationVerificationFailed
+from wiki.models import Job, Proposal, WikiPage, WikiVersion
+from wiki.services import run_dreaming, select_sources
+
+SOURCES = pathlib.Path(__file__).resolve().parents[2] / "seeds" / "sources"
+PAGE_IDS = {
+    "rag": "00000006-0000-4000-8000-000000000001",
+    "hybrid-search": "00000006-0000-4000-8000-000000000004",
+    "chunking": "00000006-0000-4000-8000-000000000005",
+}
+NOT_RELEVANT = LlmDreamingResult(relevant=False, updates=[], new_pages=[])
+
+
+@pytest.fixture
+def demo(db):
+    call_command("loaddata", "demo", verbosity=0)
+
+
+def _add_source(name):
+    """시드 원문 파일을 수집기처럼 문단 단위 청크로 적재한다."""
+    text = (SOURCES / name).read_text(encoding="utf-8")
+    title = text.splitlines()[0].lstrip("# ")
+    document = SourceDocument.objects.create(source_type="text", external_id=name, title=title)
+    version = SourceVersion.objects.create(
+        document=document,
+        version_no=1,
+        content_hash=hashlib.sha256(text.encode()).hexdigest(),
+        body_md=text,
+    )
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    for i, paragraph in enumerate(paragraphs, 1):
+        SourceChunk.objects.create(
+            source_version=version, locator=f"p{i}", body_text=paragraph, ordinal=i
+        )
+    return version
+
+
+def _chunk(version, ordinal=2):
+    return SourceChunk.objects.get(source_version=version, ordinal=ordinal)
+
+
+def _sentence(text):
+    return text.split(". ")[0].rstrip(".") + "."
+
+
+def _op(op, version, sentence_id=None, section_title=None):
+    chunk = _chunk(version)
+    quote = _sentence(chunk.body_text)
+    return LlmDreamingOp(
+        op=op,
+        sentence_id=sentence_id,
+        section_title=section_title,
+        text="" if op == "delete" else quote,
+        citations=[LlmCitation(source_chunk_id=str(chunk.id), quote_text=quote)],
+    )
+
+
+def _update(slug, *ops):
+    return LlmDreamingResult(
+        relevant=True,
+        updates=[LlmDreamingUpdate(slug=slug, change_summary=f"{slug} 갱신", ops=list(ops))],
+        new_pages=[],
+    )
+
+
+def _fake(monkeypatch, settings, responses):
+    """원문 제목별 LLM 응답. 후보 검색은 응답이 가리키는 문서를 돌려준다."""
+    settings.USE_MOCK_LLM = False
+
+    def search(query, top_k=5, mode="hybrid"):
+        for title, response in responses.items():
+            if title in query and response.relevant:
+                return [{"wiki_page_id": PAGE_IDS[u.slug]} for u in response.updates]
+        return []
+
+    def invoke(messages, schema):
+        title = re.search(r"^## 새 원문: (.*)$", messages[1][1], re.M).group(1)
+        return next(r for key, r in responses.items() if key in title)
+
+    monkeypatch.setattr(contracts, "search_wiki", search)
+    monkeypatch.setattr(llm, "invoke_structured", invoke)
+
+
+def test_select_skips_cited_and_processed_sources(demo):
+    reinforce = _add_source("03-reinforce-hybrid-rrf.md")
+
+    assert [v.id for v in select_sources()] == [reinforce.id]
+
+    Job.objects.create(
+        job_type="dreaming",
+        input_hash="x",
+        status="succeeded",
+        result_summary={"source_version_ids": [str(reinforce.id)]},
+    )
+    assert select_sources() == []
+
+
+def test_add_is_applied_and_replace_becomes_conflict_proposal(
+    demo, monkeypatch, settings, django_capture_on_commit_callbacks, reindex_calls
+):
+    reinforce = _add_source("03-reinforce-hybrid-rrf.md")
+    conflict = _add_source("04-conflict-chunk-size.md")
+    _add_source("05-noise-cafe-review.md")
+    _fake(
+        monkeypatch,
+        settings,
+        {
+            "RRF": _update("hybrid-search", _op("add", reinforce, section_title="개요")),
+            "청크 크기": _update("chunking", _op("replace", conflict, sentence_id="s1")),
+            "카페": NOT_RELEVANT,
+        },
+    )
+
+    with django_capture_on_commit_callbacks(execute=True):
+        summary = run_dreaming()
+
+    hybrid = WikiPage.objects.get(slug="hybrid-search")
+    v2 = WikiVersion.objects.get(wiki_page=hybrid, version_no=2)
+    proposal = Proposal.objects.get()
+    assert summary["sources_read"] == 3
+    assert (summary["pages_updated"], summary["proposals_created"]) == (1, 1)
+    assert summary["wiki_version_ids"] == [str(v2.id)]
+    v1 = WikiVersion.objects.get(wiki_page=hybrid, version_no=1)
+    assert v2.author_type == "llm"
+    assert v2.sentences_json[:-1] == v1.sentences_json
+    assert v2.sentences_json[-1]["sentence_id"] == f"s{len(v1.sentences_json) + 1}"
+    assert reindex_calls == [PAGE_IDS["hybrid-search"]]
+    assert proposal.reason == "conflict" and proposal.status == "pending"
+    assert proposal.wiki_page.slug == "chunking" and proposal.base_version.version_no == 1
+    assert proposal.candidate_json["before_text"] == proposal.base_version.sentences_json[0]["text"]
+    assert {"op", "sentence_id", "section_title", "change_summary"} <= set(proposal.candidate_json)
+
+
+def test_user_edited_page_gets_proposal_instead_of_add(demo, monkeypatch, settings):
+    WikiPage.objects.filter(slug="hybrid-search").update(user_edited=True)
+    reinforce = _add_source("03-reinforce-hybrid-rrf.md")
+    _fake(monkeypatch, settings, {"RRF": _update("hybrid-search", _op("add", reinforce))})
+
+    summary = run_dreaming()
+
+    assert summary["pages_updated"] == 0
+    assert Proposal.objects.get().reason == "user_edited"
+    assert WikiPage.objects.get(slug="hybrid-search").current_version_no == 1
+
+
+def test_forged_source_is_left_for_next_run(demo, monkeypatch, settings):
+    reinforce = _add_source("03-reinforce-hybrid-rrf.md")
+    conflict = _add_source("04-conflict-chunk-size.md")
+    forged = _op("add", conflict)
+    forged.citations[0].quote_text = "원문 어디에도 없는 위조된 인용문입니다."
+    _fake(
+        monkeypatch,
+        settings,
+        {
+            "RRF": _update("hybrid-search", _op("add", reinforce)),
+            "청크 크기": _update("chunking", forged),
+        },
+    )
+
+    summary = run_dreaming()
+
+    assert summary["source_version_ids"] == [str(reinforce.id)]
+    assert summary["failed_source_version_ids"] == [str(conflict.id)]
+    assert WikiPage.objects.get(slug="chunking").current_version_no == 1
+    Job.objects.create(
+        job_type="dreaming", input_hash="x", status="succeeded", result_summary=summary
+    )
+    assert [v.id for v in select_sources()] == [conflict.id]
+
+
+def test_all_sources_failing_raises_domain_error(demo, monkeypatch, settings):
+    conflict = _add_source("04-conflict-chunk-size.md")
+    forged = _op("add", conflict)
+    forged.citations[0].quote_text = "원문 어디에도 없는 위조된 인용문입니다."
+    _fake(monkeypatch, settings, {"청크 크기": _update("chunking", forged)})
+
+    with pytest.raises(CitationVerificationFailed):
+        run_dreaming()
+
+
+def test_mock_dreaming_adds_first_sentence_to_top_candidate(demo, monkeypatch):
+    _add_source("03-reinforce-hybrid-rrf.md")
+    hits = [{"wiki_page_id": PAGE_IDS["hybrid-search"]}]
+    monkeypatch.setattr(contracts, "search_wiki", lambda query, top_k=5, mode="hybrid": hits)
+
+    summary = run_dreaming()
+
+    assert summary["pages_updated"] == 1
+    assert WikiPage.objects.get(slug="hybrid-search").current_version_no == 2
+
+
+@pytest.mark.parametrize("bypass", [True, False])
+def test_dreaming_endpoint_requires_internal_token(db, settings, bypass):
+    settings.DEV_BYPASS_AUTH = bypass
+    settings.INTERNAL_API_TOKEN = "internal-test-token"
+
+    missing = APIClient().post("/api/internal/dreaming/run/")
+    wrong = APIClient().post("/api/internal/dreaming/run/", HTTP_X_INTERNAL_TOKEN="틀린-토큰")
+
+    for response in (missing, wrong):
+        assert response.status_code == 401
+        assert response.json() == {
+            "error_code": "UNAUTHORIZED",
+            "message": "유효한 내부 인증 토큰이 필요합니다.",
+            "detail": {},
+        }
+
+
+def test_dreaming_endpoint_starts_once_and_job_is_readable_with_token(db, settings):
+    settings.DEV_BYPASS_AUTH = False
+    settings.INTERNAL_API_TOKEN = "internal-test-token"
+    client = APIClient(HTTP_X_INTERNAL_TOKEN="internal-test-token")
+
+    first = client.post("/api/internal/dreaming/run/")
+    second = client.post("/api/internal/dreaming/run/")
+    job = client.get(f"/api/jobs/{first.json()['job_id']}/")
+
+    assert first.status_code == 202 and first.json()["job_type"] == "dreaming"
+    assert second.json()["job_id"] == first.json()["job_id"]
+    assert job.status_code == 200
+    assert APIClient().get(f"/api/jobs/{first.json()['job_id']}/").status_code == 401

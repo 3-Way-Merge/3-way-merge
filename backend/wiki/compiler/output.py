@@ -61,3 +61,24 @@ class LlmPage(BaseModel):
 
 class LlmCompileResult(BaseModel):
     pages: list[LlmPage]
+
+
+# Dreaming LLM 출력 (docs/SPEC.md §8.4). 컴파일과 같은 이유로 느슨하게 받고 코드로 검증한다.
+class LlmDreamingOp(BaseModel):
+    op: str
+    sentence_id: str | None
+    section_title: str | None
+    text: str
+    citations: list[LlmCitation]
+
+
+class LlmDreamingUpdate(BaseModel):
+    slug: str
+    change_summary: str
+    ops: list[LlmDreamingOp]
+
+
+class LlmDreamingResult(BaseModel):
+    relevant: bool
+    updates: list[LlmDreamingUpdate]
+    new_pages: list[LlmPage]
