@@ -102,7 +102,7 @@
 | `wiki_page_id` | `UUID` | NO | FK | `wiki_page.id` |
 | `base_version_id` | `UUID` | NO | FK | `wiki_version.id` (제안 생성 기준 버전) |
 | `reason` | `VARCHAR(24)` | NO | - | `conflict`, `delete`, `user_edited` |
-| `candidate_json` | `JSONB` | NO | - | 기존 문장, 제안 변경안, 근거 출처 목록. 구조: `{"before_text": "...", "after_text": "...", "citations": [{"source_chunk_id": "...", "quote_text": "..."}]}` |
+| `candidate_json` | `JSONB` | NO | - | 기존 문장, 제안 변경안, 근거 출처 목록. 구조: `{"before_text": "...", "after_text": "...", "citations": [{"source_chunk_id": "...", "quote_text": "..."}], "op": "add\|replace\|delete", "sentence_id": "s2", "section_title": "...", "change_summary": "...", "source_version_id": "..."}`. `op`·`sentence_id`(add는 `null`)·`section_title`·`change_summary`는 수락 시 반영 위치와 새 버전 요약에 쓰고, `source_version_id`는 제안을 만든 원문 버전(Dreaming 처리 기록)입니다(`docs/SPEC.md` §8.2, §8.4). `add`의 `before_text`와 `delete`의 `after_text`는 빈 문자열 |
 | `status` | `VARCHAR(16)` | NO | - | `pending`, `accepted`, `rejected` (수락 시 `base_version_id` 재검증 + ES 재색인) |
 
 ## 10. `job` *(비동기 작업 상태 · `job_id` 폴링)*
@@ -112,7 +112,7 @@
 | `job_type` | `VARCHAR(24)` | NO | - | `collect`, `compile`, `dreaming`, `reindex`, `topic` |
 | `input_hash` | `VARCHAR(64)` | NO | - | 입력·규칙·모델 기반 중복 방지 키 |
 | `status` | `VARCHAR(16)` | NO | - | `queued`, `running`, `succeeded`, `failed` |
-| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "pages_updated", "wiki_page_ids", "failed_pages", "schema_id"}` (`wiki_page_ids`는 이번 결과 문서 전체, `failed_pages`는 `[{"slug", "error_code"}]`), Dreaming: `{"sources_read", "pages_updated", "proposals_created"}` |
+| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "pages_updated", "wiki_page_ids", "failed_pages", "schema_id"}` (`wiki_page_ids`는 이번 결과 문서 전체, `failed_pages`는 `[{"slug", "error_code"}]`), Dreaming: `{"sources_read", "pages_created", "pages_updated", "proposals_created", "source_version_ids", "failed_source_version_ids", "wiki_version_ids", "schema_id"}` (`source_version_ids`는 처리를 마친 원문 버전, `wiki_version_ids`는 자동 반영으로 만든 버전) |
 | `error_message` | `TEXT` | YES | - | 실패 사유 코드·설명 (**토큰 등 자격정보 절대 제외**) |
 | `started_at` | `TIMESTAMPTZ` | YES | - | 작업 시작 시각 (UTC) |
 | `finished_at` | `TIMESTAMPTZ` | YES | - | 작업 종료 시각 (UTC) |

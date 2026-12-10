@@ -5,12 +5,14 @@ from collections import defaultdict
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers, status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.authentication import HasInternalToken, InternalTokenRequired
 from wiki.compiler.service import load_sources, start_compile
 from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
-from wiki.services import save_user_edit
+from wiki.services import save_user_edit, start_dreaming
 from wiki.versions import current_version
 
 
@@ -31,6 +33,8 @@ class JobSerializer(serializers.ModelSerializer):
 
 
 class JobDetailView(generics.RetrieveAPIView):
+    # Airflow DAG도 내부 토큰으로 Job 결과를 확인한다
+    permission_classes = [IsAuthenticated | HasInternalToken]
     queryset = Job.objects.all()
     serializer_class = JobSerializer
     lookup_url_kwarg = "job_id"
@@ -162,3 +166,12 @@ class WikiPageDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         page = save_user_edit(page_id, **serializer.validated_data)
         return Response(WikiPageDetailSerializer(page).data)
+
+
+class DreamingRunView(APIView):
+    """Airflow 전용 Dreaming 트리거 (`X-Internal-Token` 필수)."""
+
+    permission_classes = [InternalTokenRequired]
+
+    def post(self, request):
+        return accepted(start_dreaming())

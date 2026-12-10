@@ -847,7 +847,11 @@
                     "source_chunk_id": "00000004-0000-4000-8000-000004000001",
                     "quote_text": "최근 벤치마크에서는 고정 1000토큰보다 300~500토큰 단위의 소제목 기반 청킹이 검색 정밀도에서 더 유리하게 나타났다."
                   }
-                ]
+                ],
+                "op": "replace",
+                "sentence_id": "s1",
+                "section_title": null,
+                "change_summary": "청크 크기 권장값 갱신"
               },
               "status": "pending",
               "wiki_page_title": "청킹"
@@ -865,7 +869,11 @@
                     "source_chunk_id": "00000004-0000-4000-8000-000003000001",
                     "quote_text": "RRF(Reciprocal Rank Fusion)는 서로 다른 점수 스케일을 가진 BM25와 벡터 검색의 순위를 정규화 없이 안정적으로 결합한다."
                   }
-                ]
+                ],
+                "op": "replace",
+                "sentence_id": "s2",
+                "section_title": null,
+                "change_summary": "RRF 기반 하이브리드 검색 적용 보강"
               },
               "status": "pending",
               "wiki_page_title": "RAG (검색 증강 생성)"

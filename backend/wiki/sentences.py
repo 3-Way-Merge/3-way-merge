@@ -61,3 +61,50 @@ def carry_sentences(old_sentences: list[dict], body: str) -> list[dict]:
             edited = prev.get("user_edited", False) or text != prev["text"]
             sentences.append({"sentence_id": f"s{n}", "text": text, "user_edited": edited})
     return sentences
+
+
+# 닫는 #은 앞에 공백이 있을 때만 떼어 낸다 ("C#" 같은 제목을 지키기 위함)
+HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M)
+
+
+def next_marker_no(body: str, sentence_ids) -> int:
+    """새 출처 마커 번호. 본문 마커와 문장 ID 중 가장 큰 번호 + 1 (지운 번호를 다시 쓰지 않는다)."""
+    numbers = [n for n, *_ in parse_markers(body)]
+    numbers += [int(sid[1:]) for sid in sentence_ids if sid[1:].isdigit()]
+    return max(numbers, default=0) + 1
+
+
+def append_sentence(body: str, section_title: str | None, text: str, n: int) -> str:
+    """`section_title` 소제목(H2/H3) 구간 끝에 `{text}[n]`을 붙인다.
+
+    구간의 마지막 줄이 출처 마커로 끝나는 문장이면 그 줄에 이어 쓰고, 코드 블록·하위 소제목·
+    출처 없는 글로 끝나면 새 단락으로 쓴다. 소제목이 없으면 본문 끝에 `## {section_title}`을
+    새로 만들고, 제목을 주지 않으면 본문 끝에 같은 규칙으로 붙인다.
+    """
+    sentence = f"{text}[{n}]"
+    masked = mask_code(body)
+    title = " ".join((section_title or "").split())
+    headings = list(HEADING.finditer(masked))
+    for i, h in enumerate(headings):
+        if not title or " ".join(h.group(2).split()) != title or len(h.group(1)) > 3:
+            continue
+        level = len(h.group(1))
+        end = next((n.start() for n in headings[i + 1 :] if len(n.group(1)) <= level), len(body))
+        section = body[h.end() : end].rstrip()
+        if not section.strip():
+            return f"{body[: h.end()]}\n{sentence}{body[h.end() :]}"
+        return _append_at(body, h.end() + len(section), sentence)
+    if title:
+        return f"{body.rstrip()}\n\n## {title}\n{sentence}\n"
+    return _append_at(body.rstrip(), len(body.rstrip()), sentence) + "\n"
+
+
+def _append_at(body: str, cut: int, sentence: str) -> str:
+    same_line = any(end == cut for *_, end in parse_markers(body))
+    joint = " " if same_line else "\n\n"
+    return f"{body[:cut]}{joint}{sentence}{body[cut:]}"
+
+
+def sentence_text(body: str, n: int) -> str | None:
+    """마커 `[n]` 문장의 텍스트. 마커가 없거나 인식되지 않으면 None."""
+    return next((text for marker, text, *_ in parse_markers(body) if marker == n), None)

@@ -1,6 +1,10 @@
+import hmac
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from rest_framework.authentication import BaseAuthentication
+from rest_framework.exceptions import NotAuthenticated
+from rest_framework.permissions import BasePermission
 
 DEMO_USERNAME = "demo@local"
 
@@ -19,3 +23,28 @@ class DevBypassAuthentication(BaseAuthentication):
     def authenticate_header(self, request):
         # 헤더가 있어야 DRF가 미인증을 403이 아니라 401로 응답한다
         return "Bearer"
+
+
+def has_internal_token(request) -> bool:
+    """`X-Internal-Token`이 `INTERNAL_API_TOKEN`과 같은지. 설정이 비어 있으면 항상 거부한다."""
+    expected = settings.INTERNAL_API_TOKEN
+    given = request.headers.get("X-Internal-Token", "")
+    # bytes로 비교해야 비ASCII 헤더가 TypeError(500)를 내지 않는다
+    return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
+
+
+class InternalTokenRequired(BasePermission):
+    """Airflow 전용 내부 엔드포인트 (docs/SPEC.md §5). 사용자 인증과 상관없이 토큰을 요구한다."""
+
+    def has_permission(self, request, view):
+        if not has_internal_token(request):
+            # 직접 던져야 DEV_BYPASS_AUTH로 인증된 요청도 403이 아니라 계약 문구의 401이 된다
+            raise NotAuthenticated("유효한 내부 인증 토큰이 필요합니다.")
+        return True
+
+
+class HasInternalToken(BasePermission):
+    """`IsAuthenticated | HasInternalToken`처럼 사용자 인증의 대안으로 쓴다."""
+
+    def has_permission(self, request, view):
+        return has_internal_token(request)

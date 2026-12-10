@@ -56,7 +56,7 @@ def compile_sources(source_document_ids: list[str], schema_id: str) -> dict:
     messages = prompt.build_messages(rules, sources, pages, _related_bodies(pages, chunk_texts))
 
     passed: dict[str, CompileOutput] = {}
-    failed = _check(_generate(messages, sources, rules), chunk_texts, passed)
+    failed = check_pages(_generate(messages, sources, rules), chunk_texts, passed)
     retry = {slug: (raw, errors) for slug, raw, errors, _ in failed if slug not in passed}
     if retry:
         repair = prompt.build_repair_messages(messages, list(retry.values()))
@@ -67,11 +67,11 @@ def compile_sources(source_document_ids: list[str], schema_id: str) -> dict:
             repaired = LlmCompileResult(pages=[])
         repaired.pages = [raw for raw in repaired.pages if raw.slug in retry]
         repaired.invalid_pages = []
-        failed += _check(repaired, chunk_texts, passed)
+        failed += check_pages(repaired, chunk_texts, passed)
     if not passed:
         raise CitationVerificationFailed()
     codes = {slug: code for slug, _, _, code in failed if slug not in passed}
-    return {"sources_read": len(sources), **_save(passed, snapshot, schema, codes)}
+    return {"sources_read": len(sources), **save_pages(passed, snapshot, schema, codes)}
 
 
 def load_sources(document_ids) -> list[tuple[SourceDocument, list[SourceChunk]]]:
@@ -109,7 +109,7 @@ def _generate(messages, sources, rules: dict, retry: bool = True) -> LlmCompileR
         return llm.invoke_structured(messages, LlmCompileResult)
 
 
-def _check(result: LlmCompileResult, chunk_texts, passed) -> list[tuple]:
+def check_pages(result: LlmCompileResult, chunk_texts, passed) -> list[tuple]:
     """통과한 문서는 `passed`에 넣는다. 실패한 문서는 (slug, 원본, 오류 목록, 에러 코드)로 낸다."""
     failed = []
     for i, (raw, errors) in enumerate(result.invalid_pages):
@@ -157,7 +157,7 @@ def _final_bodies(passed: dict[str, CompileOutput], codes: dict) -> dict[str, st
             del keep[slug]
 
 
-def _save(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, codes) -> dict:
+def save_pages(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, codes) -> dict:
     rules = schema.rules_json
     category_names = {c["name"] for c in rules.get("categories", [])}
     relation_types = {r["type"] for r in rules.get("relation_types", [])}

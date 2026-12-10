@@ -5,7 +5,15 @@
 
 import re
 
-from wiki.compiler.output import LlmCitation, LlmCompileResult, LlmPage, LlmSentence
+from wiki.compiler.output import (
+    LlmCitation,
+    LlmCompileResult,
+    LlmDreamingOp,
+    LlmDreamingResult,
+    LlmDreamingUpdate,
+    LlmPage,
+    LlmSentence,
+)
 from wiki.validator.citations import MIN_QUOTE_LEN
 
 FIRST_SENTENCE = re.compile(r".+?[.!?。](?=\s|$)", re.S)
@@ -50,3 +58,18 @@ def compile_result(sources, rules: dict) -> LlmCompileResult:
             )
         )
     return LlmCompileResult(pages=pages)
+
+
+def dreaming_result(document, chunks, candidates) -> LlmDreamingResult:
+    """후보 문서가 있으면 1위 문서 끝에 첫 문장을 보강(add)하고, 없으면 무관(relevant=false)."""
+    picked = compile_result([(document, chunks)], {}).pages
+    if not candidates or not picked:
+        return LlmDreamingResult(relevant=False, updates=[], new_pages=[])
+    first = picked[0].sentences[0]
+    op = LlmDreamingOp(
+        op="add", sentence_id=None, section_title=None, text=first.text, citations=first.citations
+    )
+    update = LlmDreamingUpdate(
+        slug=candidates[0].slug, change_summary=f"{document.title} 내용 보강 (모의 LLM)", ops=[op]
+    )
+    return LlmDreamingResult(relevant=True, updates=[update], new_pages=[])
