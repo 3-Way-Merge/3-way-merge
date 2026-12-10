@@ -108,7 +108,7 @@
 | 9 | R: `topic`. W: `job`(topic). 이 Job이 활성 토픽마다 외부 소스(arXiv API·GeekNews RSS, → 3절(3.1))에서 받아 `LLM_LIGHT_MODEL`로 거른 뒤 `source_*`에 `source_type=topic_auto`로 적재 [가정: T22 미구현] | 매일 KST 02:00(UTC `0 17 * * *`) | 수집 0건이어도 Job 성공 [가정]. 토픽 Job의 `result_summary` 형식은 [미확인] | 401 `UNAUTHORIZED`(내부 토큰) |
 | 10 | R: `wiki_schema`(`created_at`, `id` 오름차순) | 즉시(새 revision 포함) | 200 빈 목록. 프리셋 3종은 마이그레이션이 아니라 `loaddata demo` fixture로만 들어가므로 적재 전에는 비어 있고, 적재 뒤에는 3건 이상이다 [확인: `backend/seeds/README.md`] | 없음 |
 | 11 | W: `wiki_schema`. `revision`은 같은 `name`의 최대값 + 1이고, 이름별 advisory lock 안에서 정하므로 동시 생성에도 겹치지 않는다 [확인: `backend/wiki/schema/services.py` `create_schema`] | 즉시 | 해당 없음(쓰기) | 400 `INVALID`(`rules_json`이 `docs/SPEC.md` §8.3 위반, `mode` 값 오류, 필수 값 누락) |
-| 12 | R: 기준 `wiki_schema`. W: 새 `wiki_schema`(`mode=chat`, 11번과 같은 함수로 revision 결정, 기준 행은 바꾸지 않음, → 6절(DR14)). `LLM_MODEL`을 턴당 1~2회 부른다. 해석 실패나 규칙 위반이면 1회 다시 부른다(호출 수 → 4절(4.5)) | 즉시 | 해당 없음(쓰기) | 400 `INVALID`(없는 `schema_id`, `message` 누락). 502 `LLM_OUTPUT_INVALID`(2회 모두 실패, 행을 만들지 않음). AI API 장애는 지금 500. Mock LLM으로 `schema_id` 없이 부르면 프리셋 `개념 위키`(가장 낮은 revision)를 기준으로 쓰므로, fixture가 없으면 500이다 [확인: 코드] |
+| 12 | R: 기준 `wiki_schema`. W: 새 `wiki_schema`(`mode=chat`, 11번과 같은 함수로 revision 결정, 기준 행은 바꾸지 않음, → 6절(DR14)). `LLM_MODEL`을 턴당 1~2회 부른다. 해석 실패나 규칙 위반이면 1회 다시 부른다(호출 수 → 4절(4.5)) | 즉시 | 해당 없음(쓰기) | 400 `INVALID`(없는 `schema_id`, `message` 누락). 502 `LLM_OUTPUT_INVALID`(2회 모두 실패, 행을 만들지 않음). AI API 장애(연결 실패·시간 초과·호출 한도·공급자 서버 오류)는 503 `SERVICE_UNAVAILABLE` [확인: PR #21]. Mock LLM으로 `schema_id` 없이 부르면 프리셋 `개념 위키`(가장 낮은 revision)를 기준으로 쓰므로, fixture가 없으면 500이다 [확인: 코드] |
 | 13 | R: `wiki_schema`, 선택한 원문의 최신 `source_version`·`source_chunk`, 기존 `wiki_page`. W: `job`(compile). 이 Job이 `wiki_page`·`wiki_version`(`llm`)·`wiki_citation`·`wiki_relation`을 쓰고 ES `wiki_sections`를 재색인. `LLM_MODEL`은 묶음당 최대 3회(첫 호출, 해석 실패 시 재호출 1회, 실패 문서 수리 1회) | DB는 Job이 성공하면 바로, ES는 커밋 직후. 같은 입력(스키마·원문 최신 버전·모델·Mock 여부)이면 진행 중인 Job을 재사용 | 해당 없음(202). 바뀐 문서가 없으면 Job은 성공이고 `pages_created`·`pages_updated`가 0이다(→ 6절(DR6)) | 400 `INVALID`(빈 목록, 없는 스키마, 청크 없는 원문). Job 실패 사유: `CITATION_VERIFICATION_FAILED`(통과 문서 0건), `LLM_OUTPUT_INVALID`(첫 응답을 두 번 모두 해석 못 함), `INTERNAL_ERROR`. 문서별 실패는 `result_summary.failed_pages[{slug, error_code}]`에 남고 통과한 문서는 저장된다(→ 6절(DR5)). 코드는 `LLM_OUTPUT_INVALID`(그 문서만 키 누락·자료형 오류), `CITATION_VERIFICATION_FAILED`(인용 불일치, 마커 없는 줄, 링크를 푼 뒤 마커가 달라짐), `VERSION_CONFLICT`(LLM을 기다리는 동안 그 문서에 새 버전이 생김)다. 검증 규칙은 4절(4.4)과 6절(DR4) |
 | 14 | R: `job` | 실시간(워커 스레드가 상태를 기록) | 해당 없음(단건, 없으면 404) | 404 `NOT_FOUND`. 사용자 인증과 내부 토큰이 모두 없으면 401. 버려진 Job의 정리는 같은 입력으로 다시 시작할 때만 일어나므로, 아무도 다시 시작하지 않으면 그 Job은 계속 `queued`·`running`으로 보인다 [확인: `backend/wiki/jobs.py`]. 프론트 폴링에는 상한이 필요하다 [가정] (→ 5.7) |
 | 15 | R: `wiki_page`, `proposal`(pending 건수)(`title`, `id` 오름차순) | 요청 시점의 DB. 모든 쓰기가 커밋 즉시 반영 | 200 빈 목록 | 없음 |
@@ -120,7 +120,7 @@
 | 21 | W: `proposal.status`. accept이면 `wiki_version`(`proposal_accept`), `wiki_citation`, `wiki_page`도 쓰고 재색인. `candidate_json.op`대로 문장을 바꾸거나(`replace`), 지우거나(`delete`), 소제목 끝에 붙인다(`add`). `delete`를 수락해도 같은 번호의 중복 마커가 되살아나지 않는다 | 즉시 | 해당 없음(쓰기) | 409 `VERSION_CONFLICT`(대상 문장이 바뀜, → 6절(DR11)), 409 `PROPOSAL_NOT_PENDING`, 404, 400 |
 | 22 | R: 가장 최근에 성공한 `job`(dreaming)의 `result_summary`, 그 `wiki_version_ids`의 `wiki_version`·`wiki_page`(제목순), 현재 pending `proposal` 수 | 집계는 하루 1회(KST 03:00 Dreaming). 실패한 밤에는 그 전 성공 결과가 보인다. `pending_proposal_count`만 요청 시점 값 | 200. `job_id`·`finished_at`·`result_summary`는 null, `updated_pages`는 `[]`(→ 6절(DR15)) | 없음 |
 | 23 | R: 아직 처리하지 않은 문서별 최신 `source_version`·`source_chunk`, `search_wiki`(후보 문서). W: `job`(dreaming), `wiki_*`, `proposal`. `LLM_MODEL` 호출(원문당 횟수 → 4절(4.5)). 처리 대상 기준은 4절(4.4)과 6절(DR12) | 매일 KST 03:00(UTC `0 18 * * *`, → 6절(DR18)). 고정 입력 키라 한 번에 하나만 돈다 | 처리할 원문이 0건이면 Job은 성공이고 집계는 0이다 [확인: `backend/wiki/services.py` `run_dreaming`] | 401 `UNAUTHORIZED`(내부 토큰). 처리할 원문이 있었는데 성공이 0건이면 Job이 첫 실패 사유로 `failed`가 된다. 지금은 `search_wiki`가 `NotImplementedError`라 원문이 있으면 `INTERNAL_ERROR`로 실패한다. 김혜현의 DB Mock 병합이 선행 조건이다 [확인: `backend/search_rag/contracts.py`] |
-| 24 | R: ES `wiki_sections`(`search_wiki`, vector·hybrid면 `EMBEDDING_MODEL`로 질의 임베딩), `LLM_MODEL` 호출. W: `chat_log` | ES는 위키 커밋 직후 재색인. 색인이 실패하면 늦을 수 있음 | 200. 최고 점수가 임계값 미만이면 `answer`="현재 위키에서 근거를 찾지 못했습니다.", `citations`=[]. 임계값 값은 [미확인] | 400 `INVALID` [가정]. `retrieval_mode`를 생략했을 때의 기본값은 [미확인](`search_wiki` 기본값은 `hybrid`). ES·AI API 장애의 503은 명세 반영 필요 [가정] |
+| 24 | R: ES `wiki_sections`(`search_wiki`, vector·hybrid면 `EMBEDDING_MODEL`로 질의 임베딩), `LLM_MODEL` 호출. W: `chat_log` | ES는 위키 커밋 직후 재색인. 색인이 실패하면 늦을 수 있음 | 200. 최고 점수가 임계값 미만이면 `answer`="현재 위키에서 근거를 찾지 못했습니다.", `citations`=[]. 임계값 값은 [미확인] | 400 `INVALID` [가정]. `retrieval_mode`를 생략했을 때의 기본값은 [미확인](`search_wiki` 기본값은 `hybrid`). ES·AI API 장애는 503 `SERVICE_UNAVAILABLE`(5.2 규칙, 12번과 같은 클래스) [가정: 김혜현 구현] |
 | 25 | R: `chat_log` | 즉시 | 200 빈 목록 | 없음 |
 
 ## 5.5 화면별 호출 순서
@@ -352,7 +352,7 @@ Dreaming 이력이 없을 때도 200이다 (api_examples):
 ```json
 {"chat_log_id": "00000011-0000-4000-8000-000000000002", "answer": "현재 위키에서 근거를 찾지 못했습니다.", "citations": [], "retrieval_mode": "hybrid", "latency_ms": 315}
 ```
-ES나 외부 AI API 장애에 대한 응답은 명세에 없어 예시를 두지 않는다(→ 5.7).
+ES나 외부 AI API 장애는 503 `SERVICE_UNAVAILABLE`이고, 본문은 ⑧ 끝의 "구성요소 장애(503)" 예시와 같다 [가정: 김혜현 구현].
 
 **⑧ `GET /api/wiki/pages/{page_id}/versions/` (S06, S09)**
 
@@ -401,7 +401,7 @@ ES나 외부 AI API 장애에 대한 응답은 명세에 없어 예시를 두지
   "detail": {}
 }
 ```
-이미 `202`를 돌려준 Job은 3번 조회에서 `"status": "failed"`, `"error_message": "SERVICE_UNAVAILABLE: 검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요."`로 보인다.
+이미 `202`를 돌려준 Job은 14번 조회(`GET /api/jobs/{job_id}/`)에서 `"status": "failed"`, `"error_message": "SERVICE_UNAVAILABLE: 검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요."`로 보인다.
 
 빈 목록의 공통 형식(4·6·10·15·20·25번):
 ```json
@@ -414,9 +414,9 @@ ES나 외부 AI API 장애에 대한 응답은 명세에 없어 예시를 두지
 
 | 항목 | 현재 상태 | 정할 것 | 정할 사람 |
 | --- | --- | --- | --- |
-| 503 장애 응답 (결정됨) | PR #21과 `docs/CONVENTIONS.md` §3으로 정했다(위 5.2). 남은 일은 24번 챗봇에서 같은 클래스를 쓰는 것 [가정: 김혜현]. 이전 상태: 명세에 없었다. 동기 API는 500, Job은 `failed`(`INTERNAL_ERROR`)가 된다 [확인] | `error_code` 이름, 적용할 API(12·24번, Job 실패 사유), 재시도 안내 문구. `docs/CONVENTIONS.md` §3과 `docs/SPEC.md` §7에 넣을지 [가정] | 공동(홍석진·김혜현) |
+| 503 장애 응답 (결정됨) | PR #21과 `docs/CONVENTIONS.md` §3으로 정했다(위 5.2: `SERVICE_UNAVAILABLE`, 12번 동기 응답, Job 실패 사유, 재시도 안내 문구) [확인: PR #21] | 24번 챗봇에 같은 클래스 `config.exceptions.ServiceUnavailable`을 적용하는 것만 남았다 | 김혜현(T17) |
 | 기본 오류 문구 | 400·404·사용자 401의 `message`가 DRF·Django 기본 영문이다(`LANGUAGE_CODE` 미설정) [확인] | `config/settings.py`에 `LANGUAGE_CODE='ko-kr'`을 두거나 예외 처리기에서 한국어로 통일할지. 그대로 두면 화면이 문구를 대신한다(→ 2절(2.7)) | 홍석진(`config/` 소유) |
-| 출처 팝오버 날짜 (제안 반영) | 5번에 원문 버전의 수집 시각이 없고, 같은 키 `collected_at`이 5번과 18번에서 뜻이 다르다 [확인] | 5번에 `source_version`의 시각과 `version_no`를 넣을지. FR-10 "수집 당시 날짜" 검수 기준을 무엇으로 볼지 | 최수빈·김혜현 |
+| 출처 팝오버 날짜 (제안 반영) | 이 PR에서 5번에 `version_collected_at`(인용한 원문 버전의 수집 시각)을 계약 예시에 추가했다. 18번 `sources[].collected_at`과 같은 기준이고, FR-10 "수집 당시 날짜"는 이 값으로 본다(위 5.3 날짜 키) [확인: `api_examples.json`] | T07에서 이 필드를 구현할지, `version_no`도 함께 넣을지 | 최수빈(T07)·김혜현(팝오버) |
 | RAG 임계값 | 값과 설정 위치가 없다(`.env.example`에 없음) [확인] | 값, 환경변수 이름, 10문항 평가로 조정하는 방법 | 김혜현(T17) |
 | 챗봇 입력 검증 | `retrieval_mode`를 생략했을 때의 기본값과 24·25번의 400 조건이 계약에 없다 [확인] | 기본값(`hybrid` [가정])과 검증 규칙 | 김혜현(T17) |
 | 원문 중복 판정 시점 | 3번은 202(Job)인데 409를 동기로 돌려주는 조건이 명세에 없다. URL·PDF는 본문을 받아야 해시를 알 수 있다 [확인] | 요청 때 판정할지 Job 안에서 판정할지. Job 안이면 어떻게 보여 줄지 | 최수빈 |

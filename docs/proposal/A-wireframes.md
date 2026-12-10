@@ -197,7 +197,7 @@
 +------------------------------------------------------------------------------------------------+
 ```
 
-- **챗봇 오류 코드**: `POST /api/chat/` 실패 때의 상태 코드와 `error_code`는 명세에 아직 없다(→ 5절(5.2)의 503 미정). 그래서 상태 E의 문구는 [가정]이다.
+- **챗봇 오류 코드**: ES나 외부 AI API 장애면 `503 SERVICE_UNAVAILABLE`이고 상태 E는 응답 `message`("검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.")를 보인다(→ 5절(5.2)) [가정: 24번 적용은 김혜현]. 그 밖의 실패 문구는 [가정]이다.
 
 ## A.3 S05 제안 검수
 
@@ -229,7 +229,7 @@
 | (5) 근거 원문 | `candidate_json.citations[].quote_text`<br>원문 정보: `document.title`, `document.original_url`, `version_collected_at` | 같은 응답과 `GET /api/chunks/{chunk_id}/`(값은 `citations[].source_chunk_id`) → `source_chunk`, `source_document` | 수집 Job, 토픽 수집 DAG |
 | (6) 결정 | 요청: `decision`(`accept`·`reject`)<br>응답: `status`, `new_version_no` | `POST /api/proposals/{proposal_id}/decision/` → `proposal.status`. 수락하면 새 `wiki_version`(`author_type` `proposal_accept`)이 생긴다 | 제안 수락 → 재색인 |
 
-- **근거 원문 정보**: `candidate_json.citations`에는 `original_url`이 없다. 원문 제목·링크·날짜는 `GET /api/chunks/{chunk_id}/`의 `document`로 채운다 [확인].
+- **근거 원문 정보**: `candidate_json.citations`에는 `original_url`이 없다. 원문 제목·링크는 `GET /api/chunks/{chunk_id}/`의 `document.title`·`document.original_url`로, 수집일은 `version_collected_at`(인용한 원문 버전의 수집 시각)으로 채운다 [확인: `api_examples.json`].
 - **제안 시각 없음**: 제안 목록 응답에는 생성 시각과 기준 버전 번호가 없고 `base_version_id`만 있다 [확인: `backend/wiki/review/views.py`]. 그래서 "언제, 어느 버전 기준 제안인지"는 그리지 않았다.
 - **수락 검사**: 수락할 때는 문장 단위로 다시 검사한다. 기준 버전 이후 다른 제안이 수락됐더라도 대상 문장(`s4`)이 그대로면 수락된다 [확인: `docs/SPEC.md` §7.2] (→ 6절 DR11).
 - **삭제 수락**: `op delete`를 수락하면 그 문장과 출처를 지운 새 버전이 생긴다. 본문에 같은 번호의 중복 마커가 남아 있어도 그 문장을 되살리지 않는다 [확인: `backend/wiki/review/services.py`].
