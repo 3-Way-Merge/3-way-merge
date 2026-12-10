@@ -120,6 +120,7 @@
   - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종
   - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종
   - 임베딩 모델: `EMBEDDING_MODEL` 1종 + 벡터 차원수 `EMBEDDING_DIM` (예: `text-embedding-3-small`, `1536`차원). 차원수는 ES 매핑과 일치해야 하므로 모델을 바꾸면 인덱스를 다시 만듭니다.
+- **배치 실패 알림**: DAG task가 재시도까지 실패하면 `on_failure_callback`이 `ALERT_WEBHOOK_URL`(Slack·Discord incoming webhook)로 DAG·task 이름, 실행 ID, 예외 요약을 보냅니다. URL이 비어 있으면 보내지 않고, 알림 전송 실패는 DAG 결과를 바꾸지 않습니다.
 - **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르거나 `INTERNAL_API_TOKEN`이 비어 있으면 `401`(`UNAUTHORIZED`, `유효한 내부 인증 토큰이 필요합니다.`)을 반환합니다. 사용자 인증(`DEV_BYPASS_AUTH`, JWT)과 상관없이 토큰을 요구합니다. DAG가 Job 결과를 확인할 수 있도록 `GET /api/jobs/{job_id}/`는 사용자 인증 또는 이 토큰을 받습니다.
 
 ### 공용 백엔드 기반
