@@ -6,7 +6,7 @@
 - **그린 화면**: S02 원문 수집·컴파일, S03 위키 워크스페이스(S04 브리핑 카드 포함), S05 제안 검수, S06 버전 Diff, S09 이슈 타임라인을 그렸다. S01 로그인, S07 대화형 스키마, S08 관심 토픽은 그리지 않았다. S08의 `news` 채널 선택지는 → 6절 DR19 결정을 따른다.
 - **다른 절과의 관계**: 화면 ID와 이동은 → 2절(2.5)을 따른다. 표시 값의 출처 유형(원본·AI·집계·검색·추천)과 저장 데이터 연결은 → 2절(2.6)이 기준이고, 안내 문구는 → 2절(2.7)이 기준이다. 이 부록의 영역 표는 와이어프레임 영역 번호를 필드·API·작업에 잇는 범례다.
 - **구현 상태**: 프론트엔드에는 `frontend/src/views/WikiWorkspace.vue`와 `Timeline.vue`의 골격(제목과 안내 한 줄)만 있다 [확인]. 그래서 아래 배치·문구·버튼은 구현 전 설계안이다 [가정].
-- **API 구현 현황**: `GET /api/schemas/`와 `GET /api/jobs/{job_id}/`는 main에 있고, 나머지 `wiki/` 엔드포인트는 PR #10~#14로 리뷰 중이다 [확인].
+- **API 구현 현황**: `wiki/` 엔드포인트는 모두 main에 있다(`GET /api/schemas/`·`GET /api/jobs/{job_id}/`는 T08·T28, 나머지는 PR #10~#14로 병합) [확인].
   - `collector/`(원문 등록·목록, `/api/chunks/`, 토픽)와 `search_rag/`(`/api/chat/`)에는 아직 뷰가 없다 [확인].
   - `backend/search_rag/contracts.py`의 `search_wiki`·`reindex_wiki_page`는 아직 `NotImplementedError`다 [확인]. 그래서 김혜현의 DB Mock이 병합되기 전에는 Dreaming 실경로가 원문마다 실패해 S04·S05에 나올 데이터가 생기지 않는다(→ 6절(6.9)).
   - 그 전까지 화면은 `VITE_USE_MOCK_API=true`로 Mock 데이터를 쓴다.

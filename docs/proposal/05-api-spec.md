@@ -16,8 +16,7 @@
 - 프론트 Mock 폴더 `frontend/src/mocks/`는 아직 비어 있다. `api_examples.json`을 그대로 옮겨 쓴다 [가정].
 
 **구현 현황 (2026-12-10)**
-- main 병합 2개: 10번 `GET /api/schemas/`(T08), 14번 `GET /api/jobs/{job_id}/`(T28).
-- 리뷰 중 12개: 홍석진의 PR #10~#13. 이 스택은 PR #9부터 #14까지 순서대로 병합한다(→ 6절(6.7)). PR #14는 18번 응답에 `sources`를 더한다.
+- main 병합 14개: 10번 `GET /api/schemas/`(T08), 14번 `GET /api/jobs/{job_id}/`(T28), 그리고 홍석진의 PR #10~#14로 병합된 12개. PR #14는 18번 응답에 `sources`를 더했다.
 - 계약만 있음 11개: `collector/` 9개(1~9번, 최수빈), `search_rag/` 2개(24·25번, 김혜현). 두 앱에는 아직 `urls.py`가 없다. 만들면 `config/urls.py`에 연결할 한 줄을 홍석진에게 요청한다(`AGENTS.md` §4).
 
 ## 5.1 공통 규칙
