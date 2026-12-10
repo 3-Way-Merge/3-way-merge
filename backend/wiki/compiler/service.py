@@ -14,7 +14,7 @@ from wiki.compiler import mock, prompt
 from wiki.compiler.links import link_titles, title_terms
 from wiki.compiler.output import CompileOutput, LlmCompileResult
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
-from wiki.jobs import find_active_job, start_job
+from wiki.jobs import start_job_once
 from wiki.models import Job, WikiPage, WikiSchema, WikiVersion
 from wiki.sentences import build_sentences
 from wiki.validator.citations import verify_page
@@ -35,7 +35,7 @@ def start_compile(source_document_ids, schema_id) -> Job:
     versions = sorted(f"{d}:{n}" for d, n in latest.annotate(n=Max("version_no")))
     key = [schema_id, versions, settings.LLM_PROVIDER, settings.LLM_MODEL, settings.USE_MOCK_LLM]
     input_hash = hashlib.sha256(json.dumps(key).encode()).hexdigest()
-    return find_active_job(Job.JobType.COMPILE, input_hash) or start_job(
+    return start_job_once(
         Job.JobType.COMPILE, input_hash, lambda: compile_sources(document_ids, schema_id)
     )
 

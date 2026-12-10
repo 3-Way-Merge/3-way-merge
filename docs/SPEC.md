@@ -129,7 +129,7 @@
 | --- | --- | --- |
 | `backend/config/authentication.py` | `DevBypassAuthentication`: `DEV_BYPASS_AUTH=true`면 `demo@local` 사용자를 인증(없으면 생성), 아니면 아무도 인증하지 않음. `authenticate_header`는 `Bearer`라 미인증은 `401` | `config/settings.py`의 `DEFAULT_AUTHENTICATION_CLASSES` (기본 권한 `IsAuthenticated`) |
 | `backend/config/exceptions.py` | `api_exception_handler`: 모든 에러 응답을 `{"error_code", "message", "detail"}`로 변환. `ApiError`: 도메인 에러가 상속하는 기반 클래스 (`docs/CONVENTIONS.md` §3) | `config/settings.py`의 `EXCEPTION_HANDLER` |
-| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행 | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
+| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행. `start_job_once`: 같은 `job_type`·`input_hash`의 대기·실행 중 Job이 있으면 그것을, 없으면 새 Job을 돌려줌(advisory lock으로 동시 요청도 하나만 생성, 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고 `failed`로 정리) | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
 | `GET /api/jobs/{job_id}/` | Job 상태 조회 (§7.2) | 프론트엔드 폴링 |
 
 ```python
