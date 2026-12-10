@@ -69,3 +69,9 @@ def test_append_sentence_goes_to_end_of_section_or_new_section(section, expected
 def test_append_sentence_fills_empty_section_and_numbers_after_largest():
     assert append_sentence("## 개요\n", "개요", "첫 문장.", 1) == "## 개요\n첫 문장.[1]\n"
     assert next_marker_no(BODY, ["s1", "s7"]) == 8
+
+
+def test_indented_code_fence_inside_list_is_masked():
+    body = "- 예시 문장이다.[1]\n  ```python\n  a[2]\n  ```"
+
+    assert _texts(body) == [(1, "예시 문장이다.")]

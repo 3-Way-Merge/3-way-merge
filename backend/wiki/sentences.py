@@ -4,7 +4,8 @@ import re
 
 # [[2024]]·[t][1]·\[1] 은 앞 글자로, [1](url)·[1]: url·[[1]] 은 뒤 글자로 제외한다
 MARKER = re.compile(r"(?<![\[\]\\])\[(\d+)\](?![(\]:])")
-FENCE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1[^\n]*$", re.M | re.S)
+# 목록 안의 코드 블록처럼 들여쓴 펜스도 가린다
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+")
 
