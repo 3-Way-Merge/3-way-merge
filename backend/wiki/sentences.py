@@ -1,0 +1,110 @@
+"""본문의 출처 마커 `[n]`과 문장 `s{n}`을 잇는 파서 (docs/SPEC.md §8.1 출처 마커 규약)."""
+
+import re
+
+# [[2024]]·[t][1]·\[1] 은 앞 글자로, [1](url)·[1]: url·[[1]] 은 뒤 글자로 제외한다
+MARKER = re.compile(r"(?<![\[\]\\])\[(\d+)\](?![(\]:])")
+# 목록 안의 코드 블록처럼 들여쓴 펜스도 가린다
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
+INLINE_CODE = re.compile(r"`[^`\n]*`")
+LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+")
+
+
+def mask_code(body: str) -> str:
+    """코드 블록·인라인 코드를 같은 길이의 공백으로 바꾼다. 오프셋은 원문과 같다."""
+
+    def blank(m: re.Match) -> str:
+        return re.sub(r"[^\n]", " ", m.group())
+
+    return INLINE_CODE.sub(blank, FENCE.sub(blank, body))
+
+
+def parse_markers(body: str) -> list[tuple[int, str, int, int]]:
+    """`(n, 문장 텍스트, 문장 시작, 마커 끝)` 목록. 같은 번호가 다시 나오면 첫 번째만 쓴다.
+
+    문장은 같은 줄의 직전 마커 끝(없으면 줄 시작)부터 마커 앞까지다.
+    """
+    masked = mask_code(body)
+    result, seen, segment_start = [], set(), 0
+    for m in MARKER.finditer(masked):
+        line_start = masked.rfind("\n", 0, m.start()) + 1
+        start = max(segment_start, line_start)
+        text = body[start : m.start()]
+        if start == line_start:
+            text = LINE_PREFIX.sub("", text)
+        n = int(m.group(1))
+        if n not in seen:
+            seen.add(n)
+            result.append((n, text.strip(), start, m.end()))
+        segment_start = m.end()
+    return result
+
+
+def build_sentences(body: str) -> list[dict]:
+    """`sentences_json` 형식. 사용자 편집 여부는 호출한 쪽이 정한다."""
+    return [
+        {"sentence_id": f"s{n}", "text": text, "user_edited": False}
+        for n, text, _, _ in parse_markers(body)
+    ]
+
+
+def carry_sentences(old_sentences: list[dict], body: str) -> list[dict]:
+    """직접 편집한 본문의 문장 목록. 기존 `s{n}`이 있는 마커만 남기고 번호는 다시 매기지 않는다.
+
+    텍스트가 바뀐 문장은 `user_edited=True`가 되고, 출처는 호출한 쪽이 문장 ID로 이어받는다.
+    """
+    old = {s["sentence_id"]: s for s in old_sentences}
+    sentences = []
+    for n, text, _, _ in parse_markers(body):
+        prev = old.get(f"s{n}")
+        if prev is not None:
+            edited = prev.get("user_edited", False) or text != prev["text"]
+            sentences.append({"sentence_id": f"s{n}", "text": text, "user_edited": edited})
+    return sentences
+
+
+# 닫는 #은 앞에 공백이 있을 때만 떼어 낸다 ("C#" 같은 제목을 지키기 위함)
+HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M)
+
+
+def next_marker_no(body: str, sentence_ids) -> int:
+    """새 출처 마커 번호. 본문 마커와 문장 ID 중 가장 큰 번호 + 1 (지운 번호를 다시 쓰지 않는다)."""
+    numbers = [n for n, *_ in parse_markers(body)]
+    numbers += [int(sid[1:]) for sid in sentence_ids if sid[1:].isdigit()]
+    return max(numbers, default=0) + 1
+
+
+def append_sentence(body: str, section_title: str | None, text: str, n: int) -> str:
+    """`section_title` 소제목(H2/H3) 구간 끝에 `{text}[n]`을 붙인다.
+
+    구간의 마지막 줄이 출처 마커로 끝나는 문장이면 그 줄에 이어 쓰고, 코드 블록·하위 소제목·
+    출처 없는 글로 끝나면 새 단락으로 쓴다. 소제목이 없으면 본문 끝에 `## {section_title}`을
+    새로 만들고, 제목을 주지 않으면 본문 끝에 같은 규칙으로 붙인다.
+    """
+    sentence = f"{text}[{n}]"
+    masked = mask_code(body)
+    title = " ".join((section_title or "").split())
+    headings = list(HEADING.finditer(masked))
+    for i, h in enumerate(headings):
+        if not title or " ".join(h.group(2).split()) != title or len(h.group(1)) > 3:
+            continue
+        level = len(h.group(1))
+        end = next((n.start() for n in headings[i + 1 :] if len(n.group(1)) <= level), len(body))
+        section = body[h.end() : end].rstrip()
+        if not section.strip():
+            return f"{body[: h.end()]}\n{sentence}{body[h.end() :]}"
+        return _append_at(body, h.end() + len(section), sentence)
+    if title:
+        return f"{body.rstrip()}\n\n## {title}\n{sentence}\n"
+    return _append_at(body.rstrip(), len(body.rstrip()), sentence) + "\n"
+
+
+def _append_at(body: str, cut: int, sentence: str) -> str:
+    same_line = any(end == cut for *_, end in parse_markers(body))
+    joint = " " if same_line else "\n\n"
+    return f"{body[:cut]}{joint}{sentence}{body[cut:]}"
+
+
+def sentence_text(body: str, n: int) -> str | None:
+    """마커 `[n]` 문장의 텍스트. 마커가 없거나 인식되지 않으면 None."""
+    return next((text for marker, text, *_ in parse_markers(body) if marker == n), None)

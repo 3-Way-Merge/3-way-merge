@@ -4,10 +4,14 @@ import logging
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from config.exceptions import ApiError
+from wiki.locks import advisory_xact_lock
 from wiki.models import Job
 
 logger = logging.getLogger(__name__)
@@ -16,12 +20,42 @@ FAILURE_MESSAGE = "INTERNAL_ERROR: 작업 중 오류가 발생했습니다."
 
 _executor = ThreadPoolExecutor()
 
+# 이 시간을 넘긴 활성 Job은 프로세스 재시작 등으로 버려진 것으로 보고 실패로 정리한다.
+# shortcut: heartbeat 없이 시간으로만 판단한다. 2시간을 넘는 정상 작업이 생기면 늘린다
+QUEUED_ORPHAN_AFTER = timedelta(minutes=10)
+RUNNING_ORPHAN_AFTER = timedelta(hours=2)
+
 
 def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -> Job:
     job = Job.objects.create(job_type=job_type, input_hash=input_hash)
     # 커밋 전에 스레드가 돌면 아직 보이지 않는 Job 행을 읽게 된다
     transaction.on_commit(lambda: _executor.submit(_run, job.pk, func))
     return job
+
+
+def start_job_once(job_type: str, input_hash: str, func: Callable[[], dict | None]) -> Job:
+    """같은 입력의 Job이 대기·실행 중이면 그 Job을, 아니면 새 Job을 돌려준다.
+
+    조회와 생성을 advisory lock으로 묶어 동시 요청도 Job 하나만 만든다. 버려진 활성 Job은
+    실패로 정리해 같은 입력을 다시 시작할 수 있게 한다.
+    """
+    with transaction.atomic():
+        advisory_xact_lock(f"job:{job_type}:{input_hash}")
+        same = Job.objects.filter(job_type=job_type, input_hash=input_hash)
+        now = timezone.now()
+        same.filter(
+            Q(status=Job.Status.QUEUED, created_at__lt=now - QUEUED_ORPHAN_AFTER)
+            | Q(status=Job.Status.RUNNING, started_at__lt=now - RUNNING_ORPHAN_AFTER)
+        ).update(status=Job.Status.FAILED, error_message=FAILURE_MESSAGE, finished_at=now)
+        active = same.filter(status__in=[Job.Status.QUEUED, Job.Status.RUNNING]).first()
+        return active or start_job(job_type, input_hash, func)
+
+
+def _failure_message(exc: Exception) -> str:
+    # 도메인 에러는 클래스에 고정된 코드·문구만 쓴다. 예외 인스턴스의 문구는 쓰지 않는다
+    if isinstance(exc, ApiError) and type(exc) is not ApiError:
+        return f"{exc.default_code.upper()}: {exc.default_detail}"
+    return FAILURE_MESSAGE
 
 
 def _run(job_id, func: Callable[[], dict | None]) -> None:
@@ -43,7 +77,7 @@ def _run(job_id, func: Callable[[], dict | None]) -> None:
             )
             jobs.update(
                 status=Job.Status.FAILED,
-                error_message=FAILURE_MESSAGE,
+                error_message=_failure_message(exc),
                 finished_at=timezone.now(),
             )
         else:
