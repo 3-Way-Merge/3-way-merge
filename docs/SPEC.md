@@ -115,7 +115,7 @@
 ```
 
 ### 외부 연동 및 파싱 범위
-- **Notion 연동**: Internal Integration Token(`ntn_...`) 방식. 제목·문단·리스트·코드블록·토글·이미지만 정식 Markdown 변환, 특수 블록(표·콜아웃·동기화 블록)은 평문 폴백. 만료 이미지 URL은 로컬 스토리지(`LOCAL_MEDIA_ROOT`)에 다운로드 후 영구 경로로 치환.
+- **Notion 연동**: Internal Integration Token(`ntn_...`) 방식. URL은 `notion.so`, `*.notion.site`, `app.notion.com/p/{slug-ID}`의 마지막 path segment에서 32자리 소문자 hex 페이지 ID를 추출(`external_id`). 모든 부모 블록의 페이지네이션(`has_more`/`next_cursor`)과 `has_children=True` 재귀 순회(토글 제목 `heading_1~3` 포함)를 수행한다. 제목(`heading_1~3`)·문단·리스트·코드블록·토글·이미지만 정식 Markdown 변환, `heading_4` 및 특수 블록(표 `table_row.cells`·콜아웃·동기화 블록)은 평문 폴백. 만료 이미지 URL은 T05에서 로컬 스토리지(`LOCAL_MEDIA_ROOT`)에 `bytes SHA-256` 기반 안정 상대 경로로 다운로드·영구 경로 치환하고, T19에서 `last_edited` 증분 수집과 재시도/보강을 다룬다. T05 단발 수집에서는 요청 토큰을 메모리에서만 일시 사용하고 DB에 저장하지 않는다.
 - **모델 설정** (`.env.example`에 고정, 코드에 모델명을 하드코딩하지 않음):
   - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종
   - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종
@@ -181,8 +181,8 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/google/` | Google OAuth 코드 검증 및 JWT 발급 | MVP 2 (MVP 1은 `DEV_BYPASS_AUTH`) |
-| `POST` | `/api/sources/notion/` | Notion 토큰·페이지 등록 및 수집 시작 | `202` + `job_id` |
-| `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | `content_hash` 중복 시 `409`, PDF는 `multipart/form-data`로 보내고 폼 필드는 `source_type="pdf"`, `title`, `file` |
+| `POST` | `/api/sources/notion/` | Notion 토큰·페이지 등록 및 수집 시작 | 동기 preflight(`GET /v1/pages/{page_id}`) 후 `401/403/404`는 `400 NOTION_AUTH_ERROR`, 상위 장애·타임아웃·429는 `502 NOTION_UPSTREAM_ERROR`, 통과 시 `202` + `job_id` |
+| `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | 요청 시점 제한 추출·LF `content_hash` precheck로 기존 중복은 `409 DUPLICATE_SOURCE`(`detail.document_id`), 신규/수정본은 `202` + `job_id`(동시 레이스 중복 Job은 `succeeded` + `versions_created: 0`으로 멱등 종료). PDF는 `multipart/form-data`로 보내고 폼 필드는 `source_type="pdf"`, `title`, `file` |
 | `GET` | `/api/sources/` | 수집된 원문 목록 조회 | |
 | `GET` | `/api/chunks/{chunk_id}/` | 출처 `[1]` 팝오버용 원문 스니펫·원본 URL 조회 | |
 | `GET/POST` | `/api/topics/` | 관심 토픽 목록 조회·등록 | MVP 3 |
