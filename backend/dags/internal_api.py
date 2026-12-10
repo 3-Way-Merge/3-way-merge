@@ -56,13 +56,13 @@ def notify_failure(context) -> None:
     exc = context.get("exception")
     reason = f"{type(exc).__name__}: {str(exc)[:200]}" if exc else "unknown"
     text = f"[wikify] 배치 실패 {ti.dag_id}.{ti.task_id} (run {context.get('run_id')}) — {reason}"
-    request = urllib.request.Request(
-        url,
-        method="POST",
-        data=json.dumps({"text": text, "content": text}).encode(),
-        headers={"Content-Type": "application/json"},
-    )
     try:
+        request = urllib.request.Request(
+            url,
+            method="POST",
+            data=json.dumps({"text": text, "content": text}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
         urllib.request.urlopen(request, timeout=10).close()
-    except OSError as error:
+    except (OSError, ValueError) as error:  # ValueError: 스킴이 빠진 URL
         print(f"failure alert was not sent: {type(error).__name__}")

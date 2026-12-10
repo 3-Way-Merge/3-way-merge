@@ -91,3 +91,6 @@ def test_failure_alert_is_skipped_without_url_and_never_raises(monkeypatch):
 
     monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://hooks.example.test/x")
     internal_api.notify_failure({"task_instance": _TaskInstance()})
+
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "hooks.example.test/no-scheme")
+    internal_api.notify_failure({"task_instance": _TaskInstance()})
