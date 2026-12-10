@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-from wiki.sentences import append_sentence, next_marker_no, parse_markers
+from wiki.sentences import append_sentence, next_marker_no, parse_markers, remove_sentence
 
 WIKI_DIR = pathlib.Path(__file__).resolve().parents[2] / "seeds" / "wiki"
 
@@ -96,3 +96,12 @@ def test_heading_with_hash_in_title_is_matched():
     body = "## C# 기초\n문장이다.[1]"
 
     assert append_sentence(body, "C# 기초", "새 문장.", 2) == "## C# 기초\n문장이다.[1] 새 문장.[2]"
+
+
+def test_remove_sentence_keeps_blank_lines_elsewhere():
+    body = "## 개요\n지울 문장이다.[1]\n\n```\na\n\n\nb\n```\n\n남길 문장이다.[2]"
+
+    result = remove_sentence(body, 1)
+
+    assert "a\n\n\nb" in result
+    assert result.startswith("## 개요\n\n```")

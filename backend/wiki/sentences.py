@@ -130,9 +130,14 @@ def remove_sentence(body: str, n: int) -> str:
         line_end = len(body) if line_end < 0 else line_end
         left, right = body[line_start:start].rstrip(), body[end:line_end].strip()
         line = f"{left} {right}".rstrip() if left.strip() and right else (left + right).rstrip()
-        if re.fullmatch(r"\s*(?:#{1,6}|[-*+]|\d+[.)]|>)?\s*", line):
-            body = body[:line_start] + body[line_end + 1 :]
-        else:
-            body = body[:line_start] + line + body[line_end:]
-        return re.sub(r"\n{3,}", "\n\n", body)
+        if not re.fullmatch(r"\s*(?:#{1,6}|[-*+]|\d+[.)]|>)?\s*", line):
+            return body[:line_start] + line + body[line_end:]
+        body = body[:line_start] + body[line_end + 1 :]
+        # 지운 줄 자리에서만 빈 줄을 하나로 줄인다. 코드 블록 등 다른 곳의 빈 줄은 그대로 둔다
+        start, end = line_start, line_start
+        while start > 0 and body[start - 1] == "\n":
+            start -= 1
+        while end < len(body) and body[end] == "\n":
+            end += 1
+        return body[:start] + "\n\n" + body[end:] if end - start > 2 else body
     return body
