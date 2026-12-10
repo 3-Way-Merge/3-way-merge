@@ -29,15 +29,19 @@ def create_version(
     metadata: dict,
     change_summary: str | None,
     author_type: str,
+    skip_unchanged: bool = True,
 ) -> WikiVersion | None:
     """새 버전을 만들고 page를 저장한다. 본문·인용·metadata·관계가 현재 버전과 같으면 None.
+
+    `skip_unchanged=False`면 내용이 같아도 새 버전을 만든다(사용자가 명시한 롤백 이력).
 
     호출자는 `transaction.atomic()` 안에서 page를 `select_for_update()`로 잠근 뒤 부른다.
     `citations`는 (sentence_id, source_chunk_id, quote_text), `relations`는 (target_page_id, type).
     """
     current = current_version(page)
     if (
-        current is not None
+        skip_unchanged
+        and current is not None
         and current.body_md == body_md
         and current.metadata_json == metadata
         and relations_of(current) == relations

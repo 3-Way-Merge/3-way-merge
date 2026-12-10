@@ -193,14 +193,14 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
 | `GET` | `/api/schemas/` | 스키마 목록 조회 | `created_at`, `id` 오름차순 |
-| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18) |
+| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18). `revision`은 같은 `name`의 최대값 + 1(처음이면 1, 같은 이름의 동시 생성은 이름별 advisory lock으로 직렬화). `rules_json`이 §8.3 규칙을 어기면 `400` |
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
 | `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
-| `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3 |
-| `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인 |
+| `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3. `version_no` 내림차순. Diff는 서버가 계산하지 않고 프론트엔드가 두 버전의 `body_md`로 만듦 |
+| `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인(대상 내용이 현재와 같아도 `rollback` 버전을 남김). 대상 버전의 본문·문장·출처·관계·`category`를 복사하고 `change_summary`는 `버전 N으로 되돌리기`. `user_edited`는 대상 버전이 `author_type=user`이거나 `user_edited` 문장을 가지면 `true`, 아니면 `false`. 없는 버전은 `404` |
 | `GET` | `/api/proposals/` | 승인 대기 제안 목록 | |
 | `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전 + 재색인 |
 | `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | `Job.result_summary` 기반 |
@@ -296,6 +296,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `relation_types` | 추출할 문서 간 관계 유형과 유형별 판단 기준. `type`은 아래 3종 중 하나이고 겹치지 않습니다 |
 
 - `categories`와 `relation_types`는 생략할 수 있고, 생략하면 `[]`입니다. 빈 배열이면 컴파일은 `category`와 `relations`(§8.1)를 만들지 않습니다.
+- 저장 전 검증은 `backend/wiki/schema/rules.py`의 `RulesJson`이 합니다. `classification_criteria`는 필수, `sections`는 1개 이상, `preserve_questions`는 생략 시 `false`이며, 정의되지 않은 키는 저장하지 않습니다.
 - 관계 유형은 아래 3종으로 고정하고, 스키마는 그중 무엇을 쓸지와 판단 기준(`criteria`)만 정합니다. "이 문서"는 관계를 가진 문서(`wiki_relation.wiki_version_id`), "대상 문서"는 `target_page_id`입니다.
 
 | `type` | 의미 |
