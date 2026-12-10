@@ -15,7 +15,12 @@ from collector.models import SourceChunk, SourceVersion
 from search_rag import contracts
 from wiki import llm
 from wiki.compiler import mock, prompt
-from wiki.compiler.output import LlmDreamingOp, LlmDreamingResult, LlmDreamingUpdate
+from wiki.compiler.output import (
+    LlmCompileResult,
+    LlmDreamingOp,
+    LlmDreamingResult,
+    LlmDreamingUpdate,
+)
 from wiki.compiler.service import check_pages, save_pages
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid, VersionConflict
 from wiki.jobs import find_active_job, start_job
@@ -268,9 +273,9 @@ def _check_dreaming(result: LlmDreamingResult, candidates, chunk_texts) -> tuple
     # 이미 있는 slug의 새 문서는 만들지 않는다 (기존 문서 갱신은 updates로만 한다)
     existing = set(WikiPage.objects.values_list("slug", flat=True))
     passed = {}
-    fresh = [page for page in result.new_pages if page.slug not in existing]
-    for raw, page_errors, _ in check_pages(fresh, chunk_texts, passed):
-        errors += [f"새 문서 {raw.slug}: {e}" for e in page_errors]
+    fresh = LlmCompileResult(pages=[p for p in result.new_pages if p.slug not in existing])
+    for slug, _, page_errors, _ in check_pages(fresh, chunk_texts, passed):
+        errors += [f"새 문서 {slug}: {e}" for e in page_errors]
     return errors, passed
 
 

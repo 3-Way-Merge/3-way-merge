@@ -150,3 +150,43 @@ def test_prompt_contains_selected_schema_sections(demo, monkeypatch):
     compile_sources(DOC_IDS, SCHEMA_ID)
 
     assert "핵심 원리" in seen["text"] and "00000004-0000-4000-8000-000001000002" in seen["text"]
+
+
+def test_page_missing_keys_does_not_block_valid_page(demo, monkeypatch):
+    good = _mock_output().pages[0].model_dump()
+    broken = {"title": "깨진 문서", "slug": "broken", "change_summary": "x", "body_md": "x"}
+    response = LlmCompileResult.model_validate({"pages": [good, broken]})
+    _fake_llm(monkeypatch, response, LlmOutputInvalid())
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 1
+    assert summary["failed_pages"] == [{"slug": "broken", "error_code": "LLM_OUTPUT_INVALID"}]
+
+
+def test_failed_repair_keeps_pages_that_already_passed(demo, monkeypatch):
+    output = _mock_output()
+    output.pages[1].sentences[0].citations[0].quote_text = "원문 어디에도 없는 위조 인용문입니다."
+    _fake_llm(monkeypatch, output, LlmOutputInvalid())
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 1
+    assert summary["failed_pages"][0]["error_code"] == "CITATION_VERIFICATION_FAILED"
+
+
+def test_link_flattening_that_creates_a_marker_fails_the_page(demo, monkeypatch):
+    output = _mock_output()
+    output.pages = output.pages[:1]
+    page = output.pages[0]
+    # 마지막 문장 안에 없는 slug 링크를 한 번 더 감싸 두면, 표시제목으로 풀 때 [7]이 생긴다
+    page.body_md = page.body_md.replace("[3]", " [[[ghost|7]]] 덧붙임.[3]")
+    _fake_llm(monkeypatch, output, output)
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 0
+    assert summary["failed_pages"] == [
+        {"slug": page.slug, "error_code": "CITATION_VERIFICATION_FAILED"}
+    ]
+    assert not WikiPage.objects.filter(slug=page.slug).exists()
