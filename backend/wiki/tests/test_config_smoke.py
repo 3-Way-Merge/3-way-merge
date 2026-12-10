@@ -49,3 +49,60 @@ def test_pagination_links_use_https_behind_tls_proxy(client, settings):
 
 def test_proxy_ssl_header_is_off_unless_configured(settings):
     assert getattr(settings, "SECURE_PROXY_SSL_HEADER", None) is None
+
+
+KEY_VARS = [
+    "LLM_PROVIDER",
+    "LLM_API_KEY",
+    "LLM_MODEL",
+    "LLM_LIGHT_MODEL",
+    "EMBEDDING_PROVIDER",
+    "EMBEDDING_API_KEY",
+    "EMBEDDING_MODEL",
+    "EMBEDDING_DIM",
+]
+
+
+def _fresh_settings(monkeypatch, **env):
+    """실제 .env를 읽지 않고 주어진 환경변수만으로 settings.py를 새로 실행한 모듈."""
+    import importlib.util
+
+    import dotenv
+
+    from config import settings as loaded
+
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
+    for name in KEY_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "test-secret")
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    spec = importlib.util.spec_from_file_location("settings_probe", loaded.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_llm_and_embedding_keys_load_independently(monkeypatch):
+    only_llm = _fresh_settings(monkeypatch, LLM_API_KEY="llm-key")
+    assert (only_llm.LLM_API_KEY, only_llm.EMBEDDING_API_KEY) == ("llm-key", "")
+
+    only_embedding = _fresh_settings(monkeypatch, EMBEDDING_API_KEY="embedding-key")
+    assert (only_embedding.LLM_API_KEY, only_embedding.EMBEDDING_API_KEY) == ("", "embedding-key")
+
+    both = _fresh_settings(monkeypatch, LLM_API_KEY="llm-key", EMBEDDING_API_KEY="embedding-key")
+    assert (both.LLM_API_KEY, both.EMBEDDING_API_KEY) == ("llm-key", "embedding-key")
+
+
+def test_llm_and_embedding_defaults(monkeypatch):
+    s = _fresh_settings(monkeypatch)
+    assert (s.LLM_PROVIDER, s.LLM_MODEL, s.LLM_LIGHT_MODEL) == (
+        "anthropic",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+    )
+    assert (s.EMBEDDING_PROVIDER, s.EMBEDDING_MODEL, s.EMBEDDING_DIM) == (
+        "google_genai",
+        "gemini-embedding-2",
+        768,
+    )

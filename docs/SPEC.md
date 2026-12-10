@@ -117,9 +117,15 @@
 ### 외부 연동 및 파싱 범위
 - **Notion 연동**: Internal Integration Token(`ntn_...`) 방식. 제목·문단·리스트·코드블록·토글·이미지만 정식 Markdown 변환, 특수 블록(표·콜아웃·동기화 블록)은 평문 폴백. 만료 이미지 URL은 로컬 스토리지(`LOCAL_MEDIA_ROOT`)에 다운로드 후 영구 경로로 치환.
 - **모델 설정** (`.env.example`에 고정, 코드에 모델명을 하드코딩하지 않음):
-  - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종
-  - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종
-  - 임베딩 모델: `EMBEDDING_MODEL` 1종 + 벡터 차원수 `EMBEDDING_DIM` (예: `text-embedding-3-small`, `1536`차원). 차원수는 ES 매핑과 일치해야 하므로 모델을 바꾸면 인덱스를 다시 만듭니다.
+  - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종 (기본 `claude-sonnet-5-5`)
+  - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종 (기본 `claude-haiku-5-5`)
+  - LLM 공급자·키: `LLM_PROVIDER`(LangChain `init_chat_model`의 `model_provider`, 기본 `anthropic`)와 `LLM_API_KEY`. **LLM 키는 LLM 호출에만 씁니다.**
+  - 임베딩: `EMBEDDING_PROVIDER`(LangChain `init_embeddings`의 공급자 이름, 기본 `google_genai`), `EMBEDDING_API_KEY`(임베딩 전용 키, 로컬 임베딩이면 비움), `EMBEDDING_MODEL`(기본 `gemini-embedding-2`), 벡터 차원수 `EMBEDDING_DIM`(기본 `768`). 차원수는 ES 매핑과 일치해야 하므로 모델이나 차원을 바꾸면 인덱스를 다시 만들고 전체를 재색인합니다.
+    - `gemini-embedding-2`: 기본 3072차원이고 `output_dimensionality`로 128~3072 중 고릅니다(768·1536 권장, 줄인 벡터도 정규화되어 나옴). 입력 한도는 8,192토큰입니다. `task_type`을 받지 않으므로 질의는 `task: search result | query: {질문}`, 문서(위키 섹션)는 `title: {소제목} | text: {본문}` 형식으로 텍스트에 넣고, 색인과 질의에 같은 형식을 씁니다(Google AI Studio 문서 기준). LangChain `GoogleGenerativeAIEmbeddings.embed_documents`는 기본으로 `task_type=RETRIEVAL_DOCUMENT`를 보내므로, 실제 키로 이 조합이 오류 없이 동작하는지 먼저 확인합니다 [미확인]. 문제가 되면 `google-genai` SDK의 `client.models.embed_content`를 직접 씁니다.
+    - 무료 등급은 입력이 Google 제품 개선에 쓰입니다. 개인 필기를 보내지 않으려면 결제를 연결한 유료 등급을 씁니다(입력 100만 토큰당 $0.20).
+    - 로컬 임베딩으로 바꿀 때(Plan B)는 `EMBEDDING_PROVIDER=ollama`(또는 `huggingface`), `EMBEDDING_MODEL`·`EMBEDDING_DIM`을 그 모델에 맞추고 `EMBEDDING_API_KEY`는 비웁니다. 호출부(`search_wiki`·`reindex_wiki_page`)는 바뀌지 않습니다.
+    - 키는 `EMBEDDING_API_KEY`를 임베딩 클라이언트 생성자에 직접 넘깁니다(환경의 `GOOGLE_API_KEY`를 몰래 쓰지 않게).
+    - **임베딩을 만들 수 없을 때**(API 공급자인데 `EMBEDDING_API_KEY`가 비었거나 호출이 실패할 때) `search_rag`는 예외를 올리지 않고 키워드 검색으로 내려갑니다. `reindex_wiki_page`는 `embedding` 없이 텍스트 필드만 색인하고, `search_wiki(mode="hybrid")`는 `keyword` 결과를 돌려주며 경고 로그를 남깁니다. `mode="vector"`만 오류를 냅니다(평가용 모드라 조용히 바꾸지 않음). 이 폴백은 장애 대응이지 기본 구성이 아니므로, 10문항 평가(§4) 전에 `embedding`이 있는 섹션 수가 전체 섹션 수와 같은지 확인합니다.
 - **배치 실패 알림**: DAG task가 재시도까지 실패하면 `on_failure_callback`이 `ALERT_WEBHOOK_URL`(Slack·Discord incoming webhook)로 DAG·task 이름, 실행 ID, 예외 요약을 보냅니다. URL이 비어 있으면 보내지 않고, 알림 전송 실패는 DAG 결과를 바꾸지 않습니다.
 - **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르거나 `INTERNAL_API_TOKEN`이 비어 있으면 `401`(`UNAUTHORIZED`, `유효한 내부 인증 토큰이 필요합니다.`)을 반환합니다. 사용자 인증(`DEV_BYPASS_AUTH`, JWT)과 상관없이 토큰을 요구합니다. DAG가 Job 결과를 확인할 수 있도록 `GET /api/jobs/{job_id}/`는 사용자 인증 또는 이 토큰을 받습니다.
 
