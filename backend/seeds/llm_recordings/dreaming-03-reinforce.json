@@ -144,5 +144,6 @@
   "input_quote": "키워드 검색과 벡터 검색을 함께 쓰는 하이브리드 검색이 RAG 서비스의 기본 구성으로 자리 잡고 있다.",
   "target_texts": {
     "hybrid-search#s5": "합치는 방법은 다음 스터디에서 따로 정리하기로 했다."
-  }
+  },
+  "rules_hash": "2a904f8c2d309fab"
 }

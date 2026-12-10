@@ -55,8 +55,9 @@ class Command(BaseCommand):
                 (page, current_version(page))
                 for page in WikiPage.objects.filter(slug__in=options["candidates"])
             ]
+            rules = new_page_schema().rules_json
             messages = prompt.build_dreaming_messages(
-                new_page_schema().rules_json, version.document, chunks, candidates, pages
+                rules, version.document, chunks, candidates, pages
             )
             output = llm.invoke_structured(messages, LlmDreamingResult)
             errors, _ = _check_dreaming(output, candidates, chunk_texts)
@@ -67,6 +68,7 @@ class Command(BaseCommand):
         exclude = {"invalid_pages"} if kind == "compile" else None
         data = output.model_dump(mode="json", exclude=exclude)
         data["input_quote"] = mock.input_quote(input_chunks)  # 인용 없는 녹화도 재생되게
+        data["rules_hash"] = mock.rules_hash(rules)  # 다른 프리셋으로 돌리면 재생하지 않게
         if kind == "dreaming":
             data["target_texts"] = mock.target_texts(output, candidates)
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

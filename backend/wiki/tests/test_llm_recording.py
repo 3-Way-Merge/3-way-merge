@@ -12,7 +12,7 @@ from wiki import llm
 from wiki.compiler import mock
 from wiki.compiler.output import LlmDreamingResult
 from wiki.compiler.service import compile_sources, load_sources
-from wiki.models import Proposal, WikiPage
+from wiki.models import Proposal, WikiPage, WikiSchema
 from wiki.services import run_dreaming
 from wiki.tests.test_dreaming import PAGE_IDS, _add_source
 from wiki.versions import current_version
@@ -58,6 +58,23 @@ def test_committed_recordings_replay_the_demo_script(seeded, monkeypatch, settin
     assert dreamed["failed_source_version_ids"] == []
     counts = {k: dreamed[k] for k in ("pages_updated", "pages_created", "proposals_created")}
     assert counts == {"pages_updated": 2, "pages_created": 1, "proposals_created": 3}
+
+
+def test_recording_is_not_replayed_for_another_schema(seeded, monkeypatch, settings):
+    """같은 원문이라도 다른 프리셋(이슈 브리핑)으로 컴파일하면 개념 위키 녹화를 쓰지 않는다."""
+    monkeypatch.setattr(
+        mock, "RECORDINGS_DIR", Path(settings.BASE_DIR) / "seeds" / "llm_recordings"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute("TRUNCATE wiki_citation, wiki_relation, proposal, wiki_version, wiki_page")
+    briefing = WikiSchema.objects.get(mode="preset", name="이슈 브리핑")
+
+    summary = compile_sources(DOC_IDS, str(briefing.id))
+
+    first_section = briefing.rules_json["sections"][0]
+    pages = list(WikiPage.objects.all())
+    assert summary["failed_pages"] == [] and not any(p.slug == "vector-search" for p in pages)
+    assert all(current_version(p).body_md.startswith(f"## {first_section}") for p in pages)
 
 
 def test_compile_replays_recording_with_chunk_ids_resolved_by_quote(seeded, recordings):
