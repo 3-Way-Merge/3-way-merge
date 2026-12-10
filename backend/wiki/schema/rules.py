@@ -37,3 +37,18 @@ class RulesJson(BaseModel):
         if len(types) != len(set(types)):
             raise ValueError("relation_types의 type이 겹칩니다.")
         return value
+
+
+# LLM 대화형 생성용 느슨한 스키마 (모든 키 필수, 제약 없음). 저장 전 RulesJson으로 다시 검증한다
+class LlmRules(BaseModel):
+    classification_criteria: str
+    categories: list[Category]
+    sections: list[str]
+    preserve_questions: bool
+    relation_types: list[dict[str, str]]
+
+
+class LlmSchemaChat(BaseModel):
+    name: str
+    rules_json: LlmRules
+    reply: str
