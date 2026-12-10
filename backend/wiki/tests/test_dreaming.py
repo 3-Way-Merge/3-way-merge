@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 from collector.models import SourceChunk, SourceDocument, SourceVersion, Topic
 from search_rag import contracts
 from wiki import llm
+from wiki.compiler import mock
 from wiki.compiler.output import (
     LlmCitation,
     LlmDreamingOp,
@@ -17,7 +18,13 @@ from wiki.compiler.output import (
 )
 from wiki.errors import CitationVerificationFailed
 from wiki.models import Job, Proposal, WikiPage, WikiVersion
-from wiki.services import _check_op, _new_chunks, run_dreaming, select_sources
+from wiki.services import (
+    _check_op,
+    _new_chunks,
+    run_dreaming,
+    save_user_edit,
+    select_sources,
+)
 
 SOURCES = pathlib.Path(__file__).resolve().parents[2] / "seeds" / "sources"
 PAGE_IDS = {
@@ -311,3 +318,46 @@ def test_topic_collected_source_is_dreamed_like_any_other(demo, monkeypatch, set
     latest = APIClient().get(f"/api/wiki/pages/{hybrid.id}/versions/").json()["results"]
     assert latest[0]["version_no"] == 2
     assert [s["title"] for s in latest[0]["sources"]] == [version.document.title]
+
+
+def test_target_sentence_removed_during_llm_call_leaves_source_for_next_run(
+    demo, monkeypatch, settings
+):
+    conflict = _add_source("04-conflict-chunk-size.md")
+    responses = {"청크 크기": _update("chunking", _op("replace", conflict, sentence_id="s1"))}
+    _fake(monkeypatch, settings, responses)
+    answer = llm.invoke_structured
+
+    def edit_then_answer(messages, schema):
+        # 사용자가 LLM 응답을 기다리는 동안 s1을 지운다
+        page = WikiPage.objects.get(slug="chunking")
+        v1 = WikiVersion.objects.get(wiki_page=page, version_no=1)
+        body = v1.body_md.replace(v1.sentences_json[0]["text"] + "[1]", "")
+        save_user_edit(page.pk, 1, body)
+        return answer(messages, schema)
+
+    monkeypatch.setattr(llm, "invoke_structured", edit_then_answer)
+
+    with pytest.raises(ValueError):
+        run_dreaming()
+
+    assert Proposal.objects.count() == 0
+    assert [v.id for v in select_sources()] == [conflict.id]
+
+
+def test_new_page_dropped_by_final_check_leaves_source_for_next_run(demo, monkeypatch, settings):
+    noise = _add_source("05-noise-cafe-review.md")
+    page = mock.compile_result(
+        [(noise.document, list(noise.sourcechunk_set.order_by("ordinal")))], {}
+    )
+    new = page.pages[0]
+    # 마지막 문장 안의 없는 slug 링크를 표시제목으로 풀면 검증하지 않은 마커 [7]이 생긴다
+    new.body_md = new.body_md.replace("[3]", " [[[ghost|7]]] 덧붙임.[3]")
+    result = LlmDreamingResult(relevant=True, updates=[], new_pages=[new])
+    _fake(monkeypatch, settings, {"카페": result})
+
+    with pytest.raises(CitationVerificationFailed):
+        run_dreaming()
+
+    assert not WikiPage.objects.filter(slug=new.slug).exists()
+    assert [v.id for v in select_sources()] == [noise.id]
