@@ -1,16 +1,18 @@
+import json
 import uuid
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from search_rag import contracts
 from wiki import llm
 from wiki.compiler import mock
 from wiki.compiler.output import LlmDreamingResult
 from wiki.compiler.service import compile_sources, load_sources
 from wiki.models import Proposal, WikiPage
 from wiki.services import run_dreaming
-from wiki.tests.test_dreaming import _add_source
+from wiki.tests.test_dreaming import PAGE_IDS, _add_source
 
 DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
 SCHEMA_ID = "00000005-0000-4000-8000-000000000001"
@@ -90,6 +92,37 @@ def test_dreaming_replays_conflict_recording_even_without_search_hits(seeded, re
     assert Proposal.objects.get().wiki_page.slug == "chunking"
 
 
+def test_dreaming_replays_noise_recording_without_citations(seeded, recordings, monkeypatch):
+    version = _add_source("05-noise-cafe-review.md")
+    chunks = list(version.sourcechunk_set.order_by("ordinal"))
+    noise = {"relevant": False, "updates": [], "new_pages": []}
+    noise["input_quote"] = mock.input_quote(chunks)
+    (recordings / "dreaming-noise.json").write_text(json.dumps(noise, ensure_ascii=False))
+    # 검색이 후보를 내도(기계적 Mock이라면 보강했을 상황) 녹화대로 무시해야 한다
+    hits = [{"wiki_page_id": PAGE_IDS["rag"]}]
+    monkeypatch.setattr(contracts, "search_wiki", lambda query, top_k=5, mode="hybrid": hits)
+
+    summary = run_dreaming()
+
+    assert summary["pages_updated"] == 0 and summary["proposals_created"] == 0
+    assert summary["source_version_ids"] == [str(version.id)]
+
+
+def test_stale_dreaming_recording_falls_back_to_mechanical_on_repair(seeded, recordings):
+    version = _add_source("04-conflict-chunk-size.md")
+    quote = version.sourcechunk_set.get(ordinal=2).body_text.split(". ")[0] + "."
+    op = {"op": "replace", "sentence_id": "s99", "section_title": None, "text": "바뀐 문장."}
+    op["citations"] = [{"source_chunk_id": "old-env-id", "quote_text": quote}]
+    stale = {"relevant": True, "new_pages": []}
+    stale["updates"] = [{"slug": "chunking", "change_summary": "갱신", "ops": [op]}]
+    (recordings / "dreaming-stale.json").write_text(json.dumps(stale, ensure_ascii=False))
+
+    summary = run_dreaming()
+
+    assert summary["failed_source_version_ids"] == []
+    assert WikiPage.objects.get(slug="chunking").current_version_no == 2
+
+
 def test_record_llm_saves_only_verified_output(seeded, recordings, settings, monkeypatch):
     settings.USE_MOCK_LLM = False
     settings.LLM_API_KEY = "test-key"
@@ -100,7 +133,8 @@ def test_record_llm_saves_only_verified_output(seeded, recordings, settings, mon
         "record_llm", "compile", "--name", "initial", "--documents", *DOC_IDS, "--schema", SCHEMA_ID
     )
 
-    assert (recordings / "compile-initial.json").exists()
+    saved = json.loads((recordings / "compile-initial.json").read_text())
+    assert "invalid_pages" not in saved and len(saved["input_quote"]) >= mock.MIN_QUOTE_LEN
     assert WikiPage.objects.filter(slug__startswith="doc-").count() == 0  # DB는 그대로
 
     bad = mock.compile_result(load_sources(DOC_IDS), {"sections": ["개요"]})

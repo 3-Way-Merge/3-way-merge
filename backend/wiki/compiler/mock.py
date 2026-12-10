@@ -5,6 +5,7 @@
 2. 기계적 생성: 맞는 녹화가 없으면 입력 원문만으로 출처 검증을 통과하는 출력을 만든다.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -33,16 +34,16 @@ def _first_sentence(text: str) -> str:
 
 
 def replay(kind: str, schema: type[BaseModel], chunks) -> BaseModel | None:
-    """`{kind}-*.json` 녹화 중 모든 인용문이 `chunks`에서 찾아지는 첫 녹화. 없으면 None."""
+    """`{kind}-*.json` 녹화 중 인용문과 `input_quote`가 모두 `chunks`에서 찾아지는 첫 녹화."""
     texts = [(str(c.id), c.body_text) for c in chunks]
     for path in sorted(RECORDINGS_DIR.glob(f"{kind}-*.json")):
-        output = schema.model_validate_json(path.read_text(encoding="utf-8"))
-        citations = [c for c in _citations(output)]
-        resolved = [
-            next((cid for cid, text in texts if match_quote(c.quote_text, text)), None)
-            for c in citations
-        ]
-        if citations and all(resolved):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        # 인용이 없는 녹화(노이즈 무시)도 어느 입력의 것인지 알아보게 녹화 때 넣은 인용문
+        anchor = data.pop("input_quote", None)
+        output = schema.model_validate(data)
+        citations = list(_citations(output))
+        resolved = [_chunk_of(c.quote_text, texts) for c in citations]
+        if (citations or anchor) and all(resolved) and (not anchor or _chunk_of(anchor, texts)):
             for citation, chunk_id in zip(citations, resolved, strict=True):
                 citation.source_chunk_id = chunk_id
             return output
@@ -51,6 +52,15 @@ def replay(kind: str, schema: type[BaseModel], chunks) -> BaseModel | None:
 
 def _chunk_of(quote: str, texts) -> str | None:
     return next((chunk_id for chunk_id, text in texts if match_quote(quote, text)), None)
+
+
+def input_quote(chunks) -> str | None:
+    """녹화에 남길 입력 표식: 제목 청크를 뺀 첫 청크의 첫 문장(기계적 생성과 같은 규칙)."""
+    for chunk in chunks:
+        sentence = _first_sentence(chunk.body_text)
+        if not chunk.body_text.lstrip().startswith("#") and len(sentence) >= MIN_QUOTE_LEN:
+            return sentence
+    return None
 
 
 def _citations(output):
@@ -102,9 +112,9 @@ def _mechanical_pages(sources, rules: dict) -> list[LlmPage]:
     return pages
 
 
-def dreaming_result(document, chunks, candidates) -> LlmDreamingResult:
+def dreaming_result(document, chunks, candidates, use_recording=True) -> LlmDreamingResult:
     """녹화 재생, 없으면 후보 1위 문서 끝에 첫 문장을 보강(add)하고 후보가 없으면 무관으로 본다."""
-    recorded = replay("dreaming", LlmDreamingResult, chunks)
+    recorded = replay("dreaming", LlmDreamingResult, chunks) if use_recording else None
     if recorded is not None:
         return recorded
     picked = _mechanical_pages([(document, chunks)], {})

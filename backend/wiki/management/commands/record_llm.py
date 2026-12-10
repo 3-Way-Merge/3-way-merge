@@ -4,6 +4,8 @@
 입력 청크에서 찾을 수 있을 때 이 녹화를 재생한다(`wiki/compiler/mock.py`).
 """
 
+import json
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -34,7 +36,8 @@ class Command(BaseCommand):
         pages = list(WikiPage.objects.order_by("title", "id"))
         if kind == "compile":
             sources = load_sources(options["documents"])
-            chunk_texts = {str(c.id): c.body_text for _, chunks in sources for c in chunks}
+            input_chunks = [c for _, chunks in sources for c in chunks]
+            chunk_texts = {str(c.id): c.body_text for c in input_chunks}
             rules = WikiSchema.objects.get(pk=options["schema"]).rules_json
             output = llm.invoke_structured(
                 prompt.build_messages(rules, sources, pages, {}), LlmCompileResult
@@ -46,6 +49,7 @@ class Command(BaseCommand):
                 pk=options["source_version"]
             )
             chunks = list(SourceChunk.objects.filter(source_version=version).order_by("ordinal"))
+            input_chunks = chunks
             chunk_texts = {str(c.id): c.body_text for c in chunks}
             candidates = [
                 (page, current_version(page))
@@ -61,5 +65,7 @@ class Command(BaseCommand):
         mock.RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
         path = mock.RECORDINGS_DIR / f"{kind}-{name}.json"
         exclude = {"invalid_pages"} if kind == "compile" else None
-        path.write_text(output.model_dump_json(indent=2, exclude=exclude) + "\n", encoding="utf-8")
+        data = output.model_dump(mode="json", exclude=exclude)
+        data["input_quote"] = mock.input_quote(input_chunks)  # 인용 없는 녹화도 재생되게
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         self.stdout.write(f"녹화 저장: {path.name}")
