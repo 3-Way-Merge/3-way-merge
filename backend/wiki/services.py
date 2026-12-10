@@ -244,6 +244,9 @@ def _dream_one(version: SourceVersion, schema: WikiSchema, done: set[str]) -> di
             _apply_update(update, snapshots[update.slug], stats, str(version.id))
         if new_pages:
             saved = save_pages(new_pages, {}, schema, {})
+            if saved["failed_pages"]:
+                # 최종 마커 검증·버전 충돌로 빠진 새 문서가 있으면 이 원문을 다시 처리한다
+                raise CitationVerificationFailed()
             stats["pages_created"] += saved["pages_created"]
             stats["wiki_version_ids"] += [
                 str(current_version(page).id)
@@ -359,8 +362,12 @@ def _apply_update(
     texts = {s["sentence_id"]: s["text"] for s in base.sentences_json}
     auto_ids = {id(op) for op in auto}
     for op in update.ops:
-        if id(op) in auto_ids or (op.op != "add" and op.sentence_id not in texts):
-            continue  # 자동 반영했거나, 잠그기 전 직접 편집으로 대상 문장이 사라졌다
+        if id(op) in auto_ids:
+            continue
+        if op.op != "add" and op.sentence_id not in texts:
+            # LLM을 기다리는 동안 직접 편집으로 대상 문장이 사라졌다. 조용히 건너뛰면 처리 완료로
+            # 기록되므로, 이 원문을 실패시켜 다음 실행에서 현재 본문 기준으로 다시 대조한다
+            raise ValueError(f"target sentence {op.sentence_id} vanished before applying")
         if protected:
             reason = Proposal.Reason.USER_EDITED
         else:
