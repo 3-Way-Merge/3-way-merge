@@ -14,7 +14,7 @@
 | FR-02 | Notion 수집 (+`last_edited` 증분, T19) | S02 | `POST /api/sources/notion/` → `GET /api/jobs/{job_id}/` → `GET /api/sources/` | `source_document`·`source_version`·`source_chunk`·`job` | 수집 Job(`collect`) | 미병합. `backend/collector/`에는 모델만 있고 수집 로직·뷰는 없음 [확인] |
 | FR-03 | URL·PDF·텍스트 단건 입력과 중복 방지 | S02 | `POST /api/sources/upload/` | 위와 같음. `UNIQUE(document_id, content_hash)` | 수집 Job(`collect`) | 미병합 [확인] |
 | FR-05 | 프리셋 스키마 3종 선택 | S02 | `GET /api/schemas/` | `wiki_schema`(`mode=preset`, `revision=1`) | `loaddata demo` fixture 적재(데이터 마이그레이션 없음) [확인: `backend/seeds/README.md`] | main 병합 (T08, PR #8) [확인] |
-| FR-07 | 비동기 컴파일과 출처 코드 검증 | S02 → S03 | `POST /api/wiki/compile/` → `GET /api/jobs/{job_id}/` | `wiki_page`·`wiki_version`·`wiki_citation`·`wiki_relation`·`job` | 컴파일 Job(`compile`) → 재색인 | PR #9·#10 리뷰 중 [확인] |
+| FR-07 | 비동기 컴파일과 출처 코드 검증 | S02 → S03 | `POST /api/wiki/compile/` → `GET /api/jobs/{job_id}/` | `wiki_page`·`wiki_version`·`wiki_citation`·`wiki_relation`·`job` | 컴파일 Job(`compile`) → 재색인 | PR #9·#10 병합 [확인] |
 | FR-09 | 3단 위키 워크스페이스 | S03 | `GET /api/wiki/pages/`, `GET /api/wiki/pages/{page_id}/` | `wiki_page`·`wiki_version`·`proposal`(건수) | 없음 (조회) | API는 PR #10. 화면은 `frontend/src/views/WikiWorkspace.vue` 골격만 있음 [확인] |
 | FR-11 | 마크다운 에디터와 수정 보호 | S03 | `PUT /api/wiki/pages/{page_id}/` | `wiki_version`(`author_type=user`)·`wiki_page.user_edited` | 저장 요청 → 재색인 | API는 PR #10, 화면 미착수 [확인] |
 | FR-12 | 야간 Dreaming | S03 배지·S04·S05·S06 | `POST /api/internal/dreaming/run/` (Airflow 전용) | `wiki_version`(`llm`)·`proposal`·`job` | Dreaming DAG(`wiki_dreaming`) → Dreaming Job(`dreaming`) → 재색인 | PR #12. `search_wiki`가 아직 `NotImplementedError`라 실제 실행에서는 원문마다 실패함. 김혜현의 DB Mock 병합이 선행 조건 [확인: `backend/search_rag/contracts.py`] |
@@ -114,7 +114,7 @@ FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3
 - 기존 설명과 모순되지 않는 보강(`add`)은 S06에 `author_type=llm` 새 버전과 `change_summary`로 보입니다. 해당 소제목 끝에 새 문장과 `[n]` 출처가 붙습니다. 소제목의 마지막 줄이 출처 문장이면 그 줄에 이어 쓰고, 아니면 새 단락으로 씁니다.
 - 충돌(`replace`)·삭제(`delete`)와 `user_edited` 문서의 모든 변경은 위키를 바꾸지 않고 S03 배지와 S05 목록에 제안으로만 보입니다 (#10, DR12).
 - Dreaming이 새 문서를 만들 때는 최근 성공한 컴파일의 스키마를 쓰고, 컴파일 이력이 없으면 프리셋 `개념 위키`의 가장 낮은 revision(fixture 시드)을 씁니다 (DR13).
-- 시연 기준: 보강 원문 03은 `hybrid-search` 자동 보강으로, 충돌 원문 04는 `chunking` 제안으로 이어지고, 노이즈 원문 05는 어떤 문서도 바꾸지 않습니다. 이 분기 코드는 미리 정한 LLM 응답으로 시험했습니다 [확인: `backend/wiki/tests/test_dreaming.py`]. 실제 LLM이 세 원문을 이렇게 판단하는지는 [미확인]입니다. 실제 실행은 `search_wiki` Mock이 병합된 뒤에 가능합니다(→ 2.1 FR-12).
+- 시연 기준: 보강 원문 03은 `hybrid-search` 자동 보강으로, 충돌 원문 04는 `chunking` 제안으로 이어지고, 노이즈 원문 05는 어떤 문서도 바꾸지 않습니다. 이 분기 코드는 미리 정한 LLM 응답으로 시험했습니다 [확인: `backend/wiki/tests/test_dreaming.py`]. 실제 LLM 녹화(PR #23)에서는 03이 `hybrid-search` 보강·`rrf` 새 문서·제안 1건, 04가 `chunking` 보강·제안 2건, 05가 무시로 갈렸습니다 [확인]. 실제 실행은 `search_wiki` Mock이 병합된 뒤에 가능합니다(→ 2.1 FR-12).
 - **반영**: Dreaming Job이 성공한 뒤 처음 접속할 때 보입니다.
 
 **M8 · FR-14 변경 제안 수락·거절** (S05, 결정 요청 → 재색인)

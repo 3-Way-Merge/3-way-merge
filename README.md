@@ -113,8 +113,8 @@ Notion 필기와 관심 토픽 문서(뉴스·RSS·arXiv)를 모아 문장마다
 - **선행 조건**:
   - Dreaming(4~6행)은 `search_wiki`로 후보 문서를 찾고, 챗봇(9행)은 T16·T17이 필요합니다. 지금 `backend/search_rag/contracts.py`의 두 함수는 `NotImplementedError`라 실제 경로의 Dreaming은 원문마다 실패합니다 [확인: PR #12 "알려진 한계"]. 김혜현의 DB Mock 또는 ES 구현이 병합돼야 이 행들을 시연할 수 있습니다.
   - fixture 적재는 재색인을 부르지 않습니다 [확인: 재색인은 `backend/wiki/versions.py`에서만 부름]. ES 구현 뒤에는 시드 위키 5건(섹션 14개)을 따로 재색인해야 하는데, 그 절차는 아직 정하지 않았습니다 [미확인].
-- **LLM**: 실제 LLM 호출이 주 경로입니다. `USE_MOCK_LLM=true`의 기계적 Mock은 Dreaming에서 후보 1위 문서에 원문 첫 문장을 `add`만 하므로 충돌 제안(5·6행)을 만들지 못합니다 [확인: `backend/wiki/compiler/mock.py`]. 비상용인 시드 시나리오 녹화 재생은 코드와 `record_llm` 명령이 PR #19로 병합됐고, 녹화 파일은 실제 API 호출(유료) 승인을 기다립니다 [확인: `backend/seeds/llm_recordings/README.md`, → 6절(DR8)].
-- **기대값의 성격**: 생성 문서 5건, 브리핑 수치 3·1·1, 타임라인 원문은 `docs/SPEC.md` §8.2 정책과 시드 구성에서 나온 기대값입니다. 3·1·1은 테스트가 정한 LLM 출력으로 코드 경로를 확인했지만 [확인: `backend/wiki/tests/test_dreaming.py`], 실제 LLM이 같은 판단을 하는지는 [미확인]입니다.
+- **LLM**: 실제 LLM 호출이 주 경로입니다. `USE_MOCK_LLM=true`의 기계적 Mock은 Dreaming에서 후보 1위 문서에 원문 첫 문장을 `add`만 하므로 충돌 제안(5·6행)을 만들지 못합니다 [확인: `backend/wiki/compiler/mock.py`]. 비상용인 시드 시나리오 녹화 재생은 코드와 `record_llm` 명령이 PR #19로 병합됐고, 녹화 4건(컴파일 1·Dreaming 3)도 PR #23으로 병합됐습니다. 재생하려면 동작하는 `search_wiki`(Mock 또는 ES)가 있어야 합니다 [확인: `backend/seeds/llm_recordings/README.md`, → 6절(DR8)].
+- **기대값의 성격**: 생성 문서 6건, 브리핑 수치(읽은 원문 3·자동 보강 2·새 제안 3), 타임라인 원문은 실제 LLM 녹화(PR #23)를 재생한 값입니다 [확인: `backend/wiki/tests/test_llm_recording.py`]. 실제 LLM으로 다시 돌리면 달라질 수 있습니다.
 
 | # | 시간 | 화면 | 사용자 행동 | 확인할 데이터 결과 (합격 기준) | API | 저장 데이터 · 작업 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -178,7 +178,7 @@ Notion 필기와 관심 토픽 문서(뉴스·RSS·arXiv)를 모아 문장마다
 | 추천 | 내부 링크를 자동으로 연결하고(FR-08), 문서 간 관계(`broader`, `prerequisite`, `contrasts`)를 `wiki_relation`에 저장한다. 조회 화면은 Could(O04)다 | 컴파일 코드에 구현됨(PR #9) [확인] | 가능 (화면은 Could) |
 | 검색 | ES 8 `wiki_sections`(H2/H3 섹션 단위, Nori와 `dense_vector` 1536차원 cosine)를 쓰고, `search_wiki`는 `keyword`·`vector`·`hybrid` 세 모드를 지원한다 | ES 8.15.3 컨테이너는 `mem_limit: 2g`, JVM은 `-Xms1g -Xmx1g`이다 [확인: `infra/docker-compose.yml`, `.env.example`]. `backend/search_rag/contracts.py`의 두 함수는 아직 `NotImplementedError`다 [확인]. OOM이 반복되면 `pgvector`로 바꾼다(O05) | 가능 (미구현) |
 | 보관 | PostgreSQL 16이 원본(SoT)이다. 이력은 불변으로 두고, 이미지는 로컬에 영구 저장하며, DB를 백업한다 (→ 6절(DR2)) | `SourceVersion`·`WikiVersion`은 수정하려 하면 예외를 낸다 [확인: `backend/collector/models.py`, `backend/wiki/models.py`]. 백업(T26)은 아직 없다 [확인] | 가능 |
-| AI | LangChain `init_chat_model`과 `with_structured_output`(Pydantic v2)으로 구조화 출력을 받는다. 응답 해석 실패·응답 거부·출력 잘림은 `LLM_OUTPUT_INVALID`로 기록한다. 출처는 코드로 검증한다: 정규화 후 부분 문자열(10자 이상)이어야 하고, 원문에서 잘라 낸 구간을 저장하며, 출처 마커가 없거나 마커로 끝나지 않는 서술 줄이 있으면 실패다. 검증은 문서 단위 부분 성공이다. Dreaming의 분기는 LLM이 아니라 코드가 정한다 | [확인: `backend/wiki/llm.py`, `docs/SPEC.md` §8.1·§8.2, → 6절(DR3·DR4·DR5·DR7·DR12)]. 부분 성공은 `AGENTS.md` §7.3 문구와 어긋나 팀 합의 대기다 [확인: PR #9]. 테스트는 `USE_MOCK_LLM=true`로 통과했다고 기록돼 있다 [확인: PR #9~#14 테스트 기록, 이번 검토에서 다시 실행하지 않음]. 실제 `gpt-4o-mini`의 출력 품질과 인용 통과율은 [미확인] | 가능 (품질은 미확인) |
+| AI | LangChain `init_chat_model`과 `with_structured_output`(Pydantic v2)으로 구조화 출력을 받는다. 응답 해석 실패·응답 거부·출력 잘림은 `LLM_OUTPUT_INVALID`로 기록한다. 출처는 코드로 검증한다: 정규화 후 부분 문자열(10자 이상)이어야 하고, 원문에서 잘라 낸 구간을 저장하며, 출처 마커가 없거나 마커로 끝나지 않는 서술 줄이 있으면 실패다. 검증은 문서 단위 부분 성공이다. Dreaming의 분기는 LLM이 아니라 코드가 정한다 | [확인: `backend/wiki/llm.py`, `docs/SPEC.md` §8.1·§8.2, → 6절(DR3·DR4·DR5·DR7·DR12)]. 부분 성공은 `AGENTS.md` §7.3 문구와 어긋나 팀 합의 대기다 [확인: PR #9]. 테스트는 `USE_MOCK_LLM=true`로 통과했다고 기록돼 있다 [확인: PR #9~#14 테스트 기록, 이번 검토에서 다시 실행하지 않음]. 실제 `claude-sonnet-5-5`는 녹화 4건에서 출처 검증을 모두 통과했지만(PR #23) 그 밖의 출력 품질과 인용 통과율은 [미확인] | 가능 (품질은 미확인) |
 | 서버 | 8GB 서버 한 대에 PG, ES, Airflow, DRF(gunicorn 2w/4t), Nginx를 함께 올린다 | 동시 구동 메모리를 아직 재지 않았다(T20) [미확인] | 미확인 |
 
 **1.6.3 비용·일정 타당성**
@@ -204,10 +204,10 @@ AI API 호출 (모델은 `.env.example` 기준 `LLM_PROVIDER=openai`, `LLM_MODEL
 | --- | --- |
 | `main`에 병합됨 | T01~T03, T08(프리셋 3종, `GET /api/schemas/`), T28(Job, 인증 우회, 에러 형식) (PR #1~#8) [확인] |
 | 병합(홍석진, 12/10) | PR #9(T09 컴파일·출처 검증) → #10(T10 위키 API, `job.created_at` 마이그레이션) → #11(T18 버전·롤백·스키마 생성) → #12(T15 Dreaming·DAG) → #13(T18 제안·브리핑·대화형 스키마) → #14(T23 타임라인·토픽 DAG), #16(운영 settings), #17(시연 리셋), #18(배치 실패 알림), #19(녹화 재생 Mock), #20(인계 노트), #21(503 장애 응답) [확인] |
-| 리뷰 중(홍석진) | #15(이 기획서), #22(LLM·임베딩 키 분리) [확인] |
-| 아직 병합 전 | 최수빈 T04~T07(수집), 김혜현 T11·T12(화면)와 `search_rag` DB Mock [확인] |
+| 그 뒤 병합·리뷰 중(홍석진) | 병합: #15(이 기획서), #22(LLM·임베딩 키 분리), #23(실제 LLM 녹화), #25(문서 윤문). 리뷰 중: #26(`config/urls.py`에 collector 연결, #24 위에 쌓음) [확인] |
+| 아직 병합 전 | 최수빈 T05·T06(PR #24, 리뷰 수정 요청 5건 대기)과 T07, 김혜현 T11·T12(화면)와 `search_rag` DB Mock [확인] |
 | 화면 | 프론트엔드는 빈 화면 2개(`frontend/src/views/`)뿐이라 S01~S09 9개 화면이 남았다 [확인] |
-| LLM | 실제 API는 아직 호출하지 않았다. `USE_MOCK_LLM=true`로 개발 중이다 [확인] |
+| LLM | 녹화용 실제 호출 4회(PR #23) 말고는 `USE_MOCK_LLM=true`로 개발 중이다 [확인] |
 | 남은 일정 | 12/11 MVP 1 통합, 12/16 MVP 2 통합, 12/18 기능 동결, 12/21 발표 인계 [확인: `docs/PLAN.md` §1] |
 | 컷라인 | 12/13에 늦으면 OAuth를 데모 계정으로 바꾼다. 12/16에 늦으면 토픽 수집을 "뉴스 API 또는 RSS 1종"으로 줄인다. OOM이 반복되면 `pgvector`로 바꾼다 [확인: `docs/PLAN.md` §4] |
 
@@ -251,7 +251,7 @@ AI API 호출 (모델은 `.env.example` 기준 `LLM_PROVIDER=openai`, `LLM_MODEL
 
 1. 12/11 1차 통합 게이트: `search_wiki` DB Mock을 언제 병합할지, 수집(T05~T07)·위키 화면(T11·T12)이 늦으면 `loaddata demo` 원문으로 같은 ID 흐름을 대신 리허설할지 — 3인(Mock은 김혜현) — Dreaming 실경로(원문마다 실패), 챗봇, 1절(1.5) 4~6·9행 시연, 6.3 통과 조건
 2. `AGENTS.md` 규칙 수정: §7.3을 문서 단위 부분 성공(DR5) 문구로 고칠지, §6.1 재색인 시점에 롤백·재컴파일을 넣고 `contracts.py` docstring을 맞출지 — 3인 합의(docstring은 김혜현) — PR #9 병합 여부와 그 위 스택(#10~#14), 2.2 M4 수용 조건, 합의가 안 되면 `if not passed` 한 줄 되돌림
-3. 실제 LLM 첫 호출 시점과 유료 호출 승인, 녹화 Mock 생성(기계적 Mock은 충돌 제안을 못 만듦), 기본 모델 교체·LLM/임베딩 키 분리, AI API 한도 확인 — 3인 — 시드 03·04·05 분기와 브리핑 3·1·1 실검증, 3분 시연 시간, 비상 시연 경로, 하루 호출·비용 추정(4.5)
+3. AI API 호출 한도와 운영 키 관리(첫 호출·녹화·기본 모델·키 분리는 12/10에 정함: PR #22·#23) — 3인 — 3분 시연 시간, 비상 시연 경로, 하루 호출·비용 추정(4.5)
 4. FR-10(출처 팝오버)·FR-13(모닝 브리핑) 등급을 P1으로 두고 컷라인에서만 Must처럼 다룰지, P0로 올릴지(DR22) — 3인 — 2.1 MoSCoW, 6.6 등급, 지연 시 미루는 순서, `docs/SPEC.md` §1
 5. 시연 데이터 준비: fixture 전체 적재로 시작할지, 프리셋만 넣고 빈 위키에서 컴파일할지. 원문 03~05를 텍스트로 넣을지 `manifest.json`의 example.com URL을 실제 원문으로 바꿀지. fixture 적재 뒤 ES 전체 재색인 절차 — 홍석진(시드)·최수빈(T04 검수)·김혜현(재색인) — 1절(1.5) 2·4행 기대값, 부록 A.1의 `source_type`, ES 구현 뒤 Dreaming 후보 탐색과 10문항 평가 스냅샷
 6. `news` 채널을 빼고 FR-04를 `rss`(GeekNews)+`arxiv`로 운영할지(DR19, Plan B와 별개인 범위 변경), GeekNews 재사용 허락, `topic_collect` 6시간 간격 여부, RSS 피드 URL 저장 위치 — 3인(최수빈 주관, DAG 주기는 홍석진) — S08 선택지, `topic.channel`·`api_examples.json`, 1.3 문제 정의 문장, T22 범위, GeekNews 약 2/3 누락
