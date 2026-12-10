@@ -1,5 +1,7 @@
 """F10 서비스: 버전 되돌리기, Proposal 수락·거절, 모닝 브리핑."""
 
+from collections import defaultdict
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
@@ -158,4 +160,40 @@ def latest_briefing() -> dict:
             for v in versions.select_related("wiki_page").order_by("wiki_page__title")
         ],
         "pending_proposal_count": pending,
+    }
+
+
+def timeline_sources(page: WikiPage) -> dict:
+    """버전마다 직전 버전에 없던 인용 원문 버전 목록 ({wiki_version_id: [...]}, FR-16).
+
+    같은 문서라도 새 원문 버전(v2)을 인용하면 새 근거로 본다. 수집 날짜순으로 담는다.
+    """
+    rows = (
+        WikiCitation.objects.filter(wiki_version__wiki_page=page)
+        .values_list(
+            "wiki_version_id",
+            "wiki_version__version_no",
+            "source_chunk__source_version_id",
+            "source_chunk__source_version__created_at",
+            "source_chunk__source_version__document_id",
+            "source_chunk__source_version__document__title",
+            "source_chunk__source_version__document__original_url",
+        )
+        .distinct()
+    )
+    version_ids, cited = {}, defaultdict(dict)
+    for version_id, no, source_id, collected_at, document_id, title, url in rows:
+        version_ids[no] = version_id
+        cited[no][source_id] = {
+            "document_id": str(document_id),
+            "title": title,
+            "original_url": url,
+            "collected_at": collected_at,
+        }
+    return {
+        version_ids[no]: sorted(
+            (item for sid, item in sources.items() if sid not in cited.get(no - 1, {})),
+            key=lambda item: item["collected_at"],
+        )
+        for no, sources in cited.items()
     }

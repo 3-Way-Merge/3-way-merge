@@ -4,24 +4,43 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from wiki.models import Proposal, WikiPage, WikiVersion
-from wiki.review.services import decide_proposal, latest_briefing, rollback
+from wiki.review.services import decide_proposal, latest_briefing, rollback, timeline_sources
 from wiki.views import WikiPageDetailSerializer
 
 
 class VersionSummarySerializer(serializers.ModelSerializer):
+    sources = serializers.SerializerMethodField()
+
     class Meta:
         model = WikiVersion
-        fields = ["id", "version_no", "body_md", "change_summary", "author_type", "created_at"]
+        fields = [
+            "id",
+            "version_no",
+            "body_md",
+            "change_summary",
+            "author_type",
+            "created_at",
+            "sources",
+        ]
+
+    def get_sources(self, version):
+        return self.context["sources"].get(version.id, [])
 
 
 class VersionListView(generics.ListAPIView):
-    """버전 목록. Diff는 프론트엔드가 두 버전의 `body_md`로 계산한다."""
+    """버전 목록 겸 이슈 타임라인. Diff는 프론트엔드가 두 버전의 `body_md`로 계산한다."""
 
     serializer_class = VersionSummarySerializer
 
     def get_queryset(self):
-        page = get_object_or_404(WikiPage, pk=self.kwargs["page_id"])
-        return WikiVersion.objects.filter(wiki_page=page).order_by("-version_no")
+        self.wiki_page = get_object_or_404(WikiPage, pk=self.kwargs["page_id"])
+        return WikiVersion.objects.filter(wiki_page=self.wiki_page).order_by("-version_no")
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if hasattr(self, "wiki_page"):
+            context["sources"] = timeline_sources(self.wiki_page)
+        return context
 
 
 class RollbackRequestSerializer(serializers.Serializer):

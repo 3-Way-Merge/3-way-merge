@@ -82,3 +82,14 @@ def test_rollback_to_unknown_version_returns_404(api):
 
     assert response.status_code == 404
     assert response.json()["error_code"] == "NOT_FOUND"
+
+
+def test_timeline_lists_only_newly_cited_sources_per_version(api):
+    _edit(api, 1, "덕분에 LLM이")
+
+    results = api.get(f"/api/wiki/pages/{RAG_ID}/versions/").json()["results"]
+
+    sources = {v["version_no"]: v["sources"] for v in results}
+    assert [s["title"] for s in sources[1]] == ["RAG 스터디 노트"]
+    assert set(sources[1][0]) == {"document_id", "title", "original_url", "collected_at"}
+    assert sources[2] == []

@@ -6,7 +6,7 @@ import pytest
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
-from collector.models import SourceChunk, SourceDocument, SourceVersion
+from collector.models import SourceChunk, SourceDocument, SourceVersion, Topic
 from search_rag import contracts
 from wiki import llm
 from wiki.compiler.output import (
@@ -236,3 +236,22 @@ def test_dreaming_endpoint_starts_once_and_job_is_readable_with_token(db, settin
     assert second.json()["job_id"] == first.json()["job_id"]
     assert job.status_code == 200
     assert APIClient().get(f"/api/jobs/{first.json()['job_id']}/").status_code == 401
+
+
+def test_topic_collected_source_is_dreamed_like_any_other(demo, monkeypatch, settings):
+    topic = Topic.objects.create(keyword="하이브리드 검색", channel="news")
+    version = _add_source("03-reinforce-hybrid-rrf.md")
+    SourceDocument.objects.filter(pk=version.document_id).update(
+        topic=topic, source_type="topic_auto"
+    )
+    hits = [{"wiki_page_id": PAGE_IDS["hybrid-search"]}]
+    monkeypatch.setattr(contracts, "search_wiki", lambda query, top_k=5, mode="hybrid": hits)
+
+    summary = run_dreaming()
+
+    hybrid = WikiPage.objects.get(slug="hybrid-search")
+    assert summary["source_version_ids"] == [str(version.id)]
+    settings.DEV_BYPASS_AUTH = True
+    latest = APIClient().get(f"/api/wiki/pages/{hybrid.id}/versions/").json()["results"]
+    assert latest[0]["version_no"] == 2
+    assert [s["title"] for s in latest[0]["sources"]] == [version.document.title]
