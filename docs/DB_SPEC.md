@@ -80,7 +80,7 @@
 | `schema_id` | `UUID` | NO | FK | `wiki_schema.id` |
 | `version_no` | `INTEGER` | NO | - | `UNIQUE(wiki_page_id, version_no)` |
 | `body_md` | `TEXT` | NO | - | 렌더링·편집용 Markdown 본문 (ES 소제목 단위 색인 원천) |
-| `sentences_json` | `JSONB` | NO | - | 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수. 구조: `[{"sentence_id": "s1", "text": "...", "user_edited": false}]` (출처는 `wiki_citation`이 가진다) |
+| `sentences_json` | `JSONB` | NO | - | 본문 출처 마커 `[n]`과 1:1로 대응하는 출처 단위 목록(`s{n}`, 규약은 `docs/SPEC.md` §8.1). 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수. 구조: `[{"sentence_id": "s1", "text": "...", "user_edited": false}]` (출처는 `wiki_citation`이 가진다) |
 | `change_summary` | `TEXT` | YES | - | 변경 요약 (모닝 브리핑·이슈 타임라인 표시) |
 | `author_type` | `VARCHAR(16)` | NO | - | `llm`, `user`, `proposal_accept`, `rollback` |
 | `metadata_json` | `JSONB` | NO | - | 기본 `{}`. 태그·추출 링크·미해소 질문(`open_questions`) 등 확장 속성 슬롯 (**API 토큰 등 자격정보 절대 제외**). MVP 1~3에서는 `category`(`docs/SPEC.md` §8.1)만 저장하고, 없으면 빈 객체. `source_version.metadata_json`과 이름을 맞춤 |
@@ -112,7 +112,7 @@
 | `job_type` | `VARCHAR(24)` | NO | - | `collect`, `compile`, `dreaming`, `reindex`, `topic` |
 | `input_hash` | `VARCHAR(64)` | NO | - | 입력·규칙·모델 기반 중복 방지 키 |
 | `status` | `VARCHAR(16)` | NO | - | `queued`, `running`, `succeeded`, `failed` |
-| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "wiki_page_ids"}`, Dreaming: `{"sources_read", "pages_updated", "proposals_created"}` |
+| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "pages_updated", "wiki_page_ids", "failed_pages", "schema_id"}` (`wiki_page_ids`는 이번 결과 문서 전체, `failed_pages`는 `[{"slug", "error_code"}]`), Dreaming: `{"sources_read", "pages_updated", "proposals_created"}` |
 | `error_message` | `TEXT` | YES | - | 실패 사유 코드·설명 (**토큰 등 자격정보 절대 제외**) |
 | `started_at` | `TIMESTAMPTZ` | YES | - | 작업 시작 시각 (UTC) |
 | `finished_at` | `TIMESTAMPTZ` | YES | - | 작업 종료 시각 (UTC) |

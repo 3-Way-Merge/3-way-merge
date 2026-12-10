@@ -3,7 +3,8 @@
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 
@@ -33,3 +34,51 @@ class CompileOutput(BaseModel):
     category: str | None = None
     relations: list[CompiledRelation] = []
     metadata: dict[str, Any] = {}
+
+
+# LLM에 넘기는 느슨한 스키마: 제약을 빼야 한 문서의 위반이 응답 전체를 실패시키지 않고,
+# OpenAI strict 모드처럼 모든 키를 필수로 요구하는 공급자에서도 쓸 수 있다.
+# 문서마다 CompileOutput.model_validate로 다시 검증한다.
+class LlmCitation(BaseModel):
+    source_chunk_id: str
+    quote_text: str
+
+
+class LlmSentence(BaseModel):
+    sentence_id: str
+    text: str
+    citations: list[LlmCitation]
+
+
+class LlmPage(BaseModel):
+    title: str
+    slug: str
+    change_summary: str
+    body_md: str
+    sentences: list[LlmSentence]
+    category: str | None
+    relations: list[CompiledRelation]
+
+
+class LlmCompileResult(BaseModel):
+    pages: list[LlmPage]
+    # 구조가 틀린 문서 (원본, 오류 목록). LLM에 주는 스키마에는 나오지 않는다
+    invalid_pages: SkipJsonSchema[list[tuple[Any, list[str]]]] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_invalid_pages(cls, data):
+        """공급자가 스키마를 강제하지 않으면(Anthropic 도구 호출 등) 한 문서의 키 누락이 응답 전체를
+        실패시키므로, 틀린 문서만 떼어 수리 대상으로 넘긴다."""
+        if not isinstance(data, dict) or not isinstance(data.get("pages"), list):
+            return data
+        valid, invalid = [], []
+        for raw in data["pages"]:
+            try:
+                LlmPage.model_validate(raw)
+                valid.append(raw)
+            except ValidationError as exc:
+                invalid.append(
+                    (raw, [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()])
+                )
+        return {**data, "pages": valid, "invalid_pages": invalid}

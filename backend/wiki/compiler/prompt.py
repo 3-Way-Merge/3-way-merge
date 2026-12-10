@@ -1,0 +1,49 @@
+"""컴파일 프롬프트. 스키마 규칙(docs/SPEC.md §8.3)과 출처 마커 규약(§8.1)을 LLM에 전달한다."""
+
+import json
+
+SYSTEM = """너는 원문 노트를 개념별 위키 문서로 정리하는 편집자다.
+아래 규칙을 지켜 pages 목록으로 답한다.
+- 원문을 스키마의 classification_criteria 단위로 나눠 위키 문서를 만든다.
+- body_md는 스키마 sections를 순서대로 H2(`## `) 소제목으로 쓴다. 근거가 없는 소제목은 생략한다.
+- 모든 문장 끝에 출처 마커 [n]을 붙인다(n은 문서 안에서 1부터).
+  소제목이 아닌 줄은 모두 마커로 끝난다. 마커 [n]마다 sentences에
+  sentence_id "s{n}"인 항목을 하나 넣고, text에는 그 문장을, citations에는 근거를 넣는다.
+- 근거가 여럿이면 citations에 여러 개를 넣는다.
+- 마커는 `]` 바로 뒤에 쓰지 않는다([1][2]나 [[slug]][1] 금지).
+- source_chunk_id는 아래 청크 id 중 하나만 쓴다. quote_text는 그 청크 본문에서 10자 이상을
+  글자 그대로 복사한다. 원문에 없는 내용은 쓰지 않는다.
+- slug는 영문 소문자·숫자를 하이픈으로 이은 문자열이다(예: hybrid-search).
+  기존 문서와 같은 개념이면 그 slug를 그대로 쓰고, 기존 본문을 바탕으로 새 내용을 더해 다시 쓴다.
+- 다른 위키 문서를 언급하면 [[slug|표시제목]]으로 링크한다.
+- category는 스키마 categories의 name 중 하나이거나 null이다.
+- relations는 스키마 relation_types의 criteria에 맞는 관계만 {target_slug, relation_type}로 넣는다.
+- preserve_questions가 true면 원문의 미해소 질문도 출처 마커를 달아 본문에 남긴다."""
+
+
+def build_messages(rules: dict, sources, pages, related_bodies: dict[str, str]):
+    """`sources`는 (원문 문서, 청크 목록) 쌍, `pages`는 기존 WikiPage 목록이다."""
+    parts = [
+        "## 스키마 규칙\n" + json.dumps(rules, ensure_ascii=False),
+        "## 기존 위키 문서 (slug | 제목)\n"
+        + ("\n".join(f"{p.slug} | {p.title}" for p in pages) or "(없음)"),
+    ]
+    for slug, body in related_bodies.items():
+        parts.append(f"## 기존 문서 본문: {slug}\n{body}")
+    for document, chunks in sources:
+        chunk_lines = "\n".join(f"[chunk {c.id}]\n{c.body_text}" for c in chunks)
+        parts.append(f"## 원문: {document.title}\n{chunk_lines}")
+    return [("system", SYSTEM), ("human", "\n\n".join(parts))]
+
+
+def build_repair_messages(messages, failed: list[tuple[dict, list[str]]]):
+    """검증에 실패한 문서와 오류를 보여 주고 같은 slug로 다시 쓰게 한다."""
+    report = "\n\n".join(
+        json.dumps(page, ensure_ascii=False) + "\n오류:\n- " + "\n- ".join(errors)
+        for page, errors in failed
+    )
+    request = (
+        "아래 문서가 출처 검증에 실패했다. 오류를 고쳐 같은 slug의 문서만 다시 출력하라.\n\n"
+        + report
+    )
+    return [*messages, ("human", request)]
