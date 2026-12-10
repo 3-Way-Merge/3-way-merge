@@ -12,14 +12,16 @@ from collector.models import SourceChunk, SourceDocument, SourceVersion
 from wiki import llm
 from wiki.compiler import mock, prompt
 from wiki.compiler.links import link_titles, title_terms
-from wiki.compiler.output import CompileOutput, LlmCompileResult, LlmPage
+from wiki.compiler.output import CompileOutput, LlmCompileResult
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
-from wiki.jobs import find_active_job, start_job
+from wiki.jobs import start_job_once
 from wiki.models import Job, WikiPage, WikiSchema, WikiVersion
 from wiki.sentences import build_sentences
 from wiki.validator.citations import verify_page
 from wiki.versions import create_version, current_version
 
+INVALID = "LLM_OUTPUT_INVALID"
+UNVERIFIED = "CITATION_VERIFICATION_FAILED"
 # shortcut: 프롬프트에 넣는 기존 문서 본문 수 상한,
 # 위키가 커져 토큰이 넘치면 search_wiki 상위 문서로 고른다
 MAX_RELATED_BODIES = 10
@@ -33,7 +35,7 @@ def start_compile(source_document_ids, schema_id) -> Job:
     versions = sorted(f"{d}:{n}" for d, n in latest.annotate(n=Max("version_no")))
     key = [schema_id, versions, settings.LLM_PROVIDER, settings.LLM_MODEL, settings.USE_MOCK_LLM]
     input_hash = hashlib.sha256(json.dumps(key).encode()).hexdigest()
-    return find_active_job(Job.JobType.COMPILE, input_hash) or start_job(
+    return start_job_once(
         Job.JobType.COMPILE, input_hash, lambda: compile_sources(document_ids, schema_id)
     )
 
@@ -54,17 +56,21 @@ def compile_sources(source_document_ids: list[str], schema_id: str) -> dict:
     messages = prompt.build_messages(rules, sources, pages, _related_bodies(pages, chunk_texts))
 
     passed: dict[str, CompileOutput] = {}
-    failed = check_pages(_generate(messages, sources, rules).pages, chunk_texts, passed)
-    retry = {raw.slug: (raw, errors) for raw, errors, _ in failed if raw.slug not in passed}
+    failed = check_pages(_generate(messages, sources, rules), chunk_texts, passed)
+    retry = {slug: (raw, errors) for slug, raw, errors, _ in failed if slug not in passed}
     if retry:
-        repair = prompt.build_repair_messages(
-            messages, [(raw.model_dump(), errors) for raw, errors in retry.values()]
-        )
-        repaired = [raw for raw in _generate(repair, sources, rules).pages if raw.slug in retry]
+        repair = prompt.build_repair_messages(messages, list(retry.values()))
+        try:
+            # 수리는 1번만 부른다. 실패해도 이미 통과한 문서는 저장한다
+            repaired = _generate(repair, sources, rules, retry=False)
+        except LlmOutputInvalid:
+            repaired = LlmCompileResult(pages=[])
+        repaired.pages = [raw for raw in repaired.pages if raw.slug in retry]
+        repaired.invalid_pages = []
         failed += check_pages(repaired, chunk_texts, passed)
     if not passed:
         raise CitationVerificationFailed()
-    codes = {raw.slug: code for raw, _, code in failed if raw.slug not in passed}
+    codes = {slug: code for slug, _, _, code in failed if slug not in passed}
     return {"sources_read": len(sources), **save_pages(passed, snapshot, schema, codes)}
 
 
@@ -92,36 +98,63 @@ def _related_bodies(pages: list[WikiPage], chunk_texts: dict[str, str]) -> dict[
     return related
 
 
-def _generate(messages, sources, rules: dict) -> LlmCompileResult:
+def _generate(messages, sources, rules: dict, retry: bool = True) -> LlmCompileResult:
     if settings.USE_MOCK_LLM:
         return mock.compile_result(sources, rules)
     try:
         return llm.invoke_structured(messages, LlmCompileResult)
     except LlmOutputInvalid:
+        if not retry:
+            raise
         return llm.invoke_structured(messages, LlmCompileResult)
 
 
-def check_pages(
-    raw_pages: list[LlmPage], chunk_texts, passed
-) -> list[tuple[LlmPage, list[str], str]]:
-    """통과한 문서는 `passed`에 넣고, 실패한 문서는 (원본, 오류 목록, 에러 코드)로 돌려준다."""
+def check_pages(result: LlmCompileResult, chunk_texts, passed) -> list[tuple]:
+    """통과한 문서는 `passed`에 넣는다. 실패한 문서는 (slug, 원본, 오류 목록, 에러 코드)로 낸다."""
     failed = []
-    for raw in raw_pages:
+    for i, (raw, errors) in enumerate(result.invalid_pages):
+        slug = raw.get("slug") if isinstance(raw, dict) else None
+        failed.append((slug if isinstance(slug, str) else f"pages[{i}]", raw, errors, INVALID))
+    for raw in result.pages:
         if raw.slug in passed:
-            failed.append((raw, ["같은 응답 안에서 slug가 중복됩니다."], "LLM_OUTPUT_INVALID"))
+            errors = ["같은 응답 안에서 slug가 중복됩니다."]
+            failed.append((raw.slug, raw.model_dump(), errors, INVALID))
             continue
         try:
             page = CompileOutput.model_validate(raw.model_dump())
         except ValidationError as exc:
             errors = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
-            failed.append((raw, errors, "LLM_OUTPUT_INVALID"))
+            failed.append((raw.slug, raw.model_dump(), errors, INVALID))
             continue
         errors = verify_page(page, chunk_texts)
         if errors:
-            failed.append((raw, errors, "CITATION_VERIFICATION_FAILED"))
+            failed.append((raw.slug, raw.model_dump(), errors, UNVERIFIED))
         else:
             passed[page.slug] = page
     return failed
+
+
+def _final_bodies(passed: dict[str, CompileOutput], codes: dict) -> dict[str, str]:
+    """내부 링크를 넣은 최종 본문. 링크를 풀면서 출처 마커가 바뀐 문서는 실패로 뺀다.
+
+    예: 없는 slug 링크 `[[[ghost|7]]]`를 표시제목으로 풀면 검증하지 않은 마커 `[7]`이 생긴다.
+    """
+    keep = dict(passed)
+    existing = dict(WikiPage.objects.values_list("slug", "title"))
+    while True:
+        titles = {**{slug: out.title for slug, out in keep.items()}, **existing}
+        bodies = {slug: link_titles(out.body_md, titles, slug) for slug, out in keep.items()}
+        broken = [
+            slug
+            for slug, body in bodies.items()
+            if {s["sentence_id"] for s in build_sentences(body)}
+            != {s.sentence_id for s in keep[slug].sentences}
+        ]
+        if not broken:
+            return bodies
+        for slug in broken:
+            codes[slug] = UNVERIFIED
+            del keep[slug]
 
 
 def save_pages(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, codes) -> dict:
@@ -129,10 +162,12 @@ def save_pages(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, c
     category_names = {c["name"] for c in rules.get("categories", [])}
     relation_types = {r["type"] for r in rules.get("relation_types", [])}
     created, updated = 0, 0
+    bodies = _final_bodies(passed, codes)
     with transaction.atomic():
-        # 같은 Job에서 만드는 문서도 관계·링크 대상이 되도록 페이지 행을 먼저 모두 만든다
+        # 같은 Job에서 만드는 문서도 관계 대상이 되도록 페이지 행을 먼저 모두 만든다
         locked, new_slugs = {}, set()
-        for slug, out in passed.items():
+        for slug in bodies:
+            out = passed[slug]
             page = WikiPage.objects.select_for_update().filter(slug=slug).first()
             if page is None and slug not in snapshot:
                 page = WikiPage.objects.create(slug=slug, title=out.title, current_version_no=0)
@@ -141,11 +176,10 @@ def save_pages(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, c
                 codes[slug] = "VERSION_CONFLICT"
                 continue
             locked[slug] = page
-        titles = dict(WikiPage.objects.values_list("slug", "title"))
         page_ids = {slug: str(pk) for slug, pk in WikiPage.objects.values_list("slug", "id")}
         for slug, page in locked.items():
             out = passed[slug]
-            body = link_titles(out.body_md, titles, slug)
+            body = bodies[slug]
             sentences = build_sentences(body)
             cited = {s.sentence_id: s.citations for s in out.sentences}
             version = create_version(
@@ -156,7 +190,7 @@ def save_pages(passed: dict[str, CompileOutput], snapshot, schema: WikiSchema, c
                 citations=[
                     (s["sentence_id"], str(c.source_chunk_id), c.quote_text)
                     for s in sentences
-                    for c in cited.get(s["sentence_id"], ())
+                    for c in cited[s["sentence_id"]]
                 ],
                 relations={
                     (page_ids[r.target_slug], r.relation_type)

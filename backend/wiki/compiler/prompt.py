@@ -6,7 +6,8 @@ SYSTEM = """너는 원문 노트를 개념별 위키 문서로 정리하는 편�
 아래 규칙을 지켜 pages 목록으로 답한다.
 - 원문을 스키마의 classification_criteria 단위로 나눠 위키 문서를 만든다.
 - body_md는 스키마 sections를 순서대로 H2(`## `) 소제목으로 쓴다. 근거가 없는 소제목은 생략한다.
-- 모든 문장 끝에 출처 마커 [n]을 붙인다(n은 문서 안에서 1부터). 마커 [n]마다 sentences에
+- 모든 문장 끝에 출처 마커 [n]을 붙인다(n은 문서 안에서 1부터).
+  소제목이 아닌 줄은 모두 마커로 끝난다. 마커 [n]마다 sentences에
   sentence_id "s{n}"인 항목을 하나 넣고, text에는 그 문장을, citations에는 근거를 넣는다.
 - 근거가 여럿이면 citations에 여러 개를 넣는다.
 - 마커는 `]` 바로 뒤에 쓰지 않는다([1][2]나 [[slug]][1] 금지).
@@ -35,17 +36,22 @@ def build_messages(rules: dict, sources, pages, related_bodies: dict[str, str]):
     return [("system", SYSTEM), ("human", "\n\n".join(parts))]
 
 
-def build_repair_messages(messages, failed: list[tuple[dict, list[str]]]):
-    """검증에 실패한 문서와 오류를 보여 주고 같은 slug로 다시 쓰게 한다."""
+COMPILE_REPAIR = "아래 문서가 출처 검증에 실패했다. 오류를 고쳐 같은 slug의 문서만 다시 출력하라."
+DREAMING_REPAIR = (
+    "아래 응답이 검증에 실패했다. 오류를 고친 전체 응답(relevant·updates·new_pages)을 다시 "
+    "출력하라. 오류가 없는 항목은 그대로 둔다."
+)
+
+
+def build_repair_messages(
+    messages, failed: list[tuple[dict, list[str]]], instruction=COMPILE_REPAIR
+):
+    """검증에 실패한 출력과 오류를 보여 주고 다시 쓰게 한다."""
     report = "\n\n".join(
         json.dumps(page, ensure_ascii=False) + "\n오류:\n- " + "\n- ".join(errors)
         for page, errors in failed
     )
-    request = (
-        "아래 문서가 출처 검증에 실패했다. 오류를 고쳐 같은 slug의 문서만 다시 출력하라.\n\n"
-        + report
-    )
-    return [*messages, ("human", request)]
+    return [*messages, ("human", f"{instruction}\n\n{report}")]
 
 
 DREAMING_SYSTEM = """너는 기존 위키를 새 원문으로 갱신하는 편집자다. 아래 규칙을 지켜 답한다.

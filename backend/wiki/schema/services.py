@@ -3,13 +3,16 @@
 import json
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Max
 from pydantic import ValidationError
 
 from wiki import llm
 from wiki.errors import LlmOutputInvalid
+from wiki.locks import advisory_xact_lock
 from wiki.models import WikiSchema
 from wiki.schema.rules import LlmSchemaChat, RulesJson
+from wiki.services import preset_schema
 
 SYSTEM = """너는 위키 정리 규칙(rules_json)을 설계한다.
 사용자의 요청을 반영해 규칙 전체를 다시 쓴다.
@@ -27,6 +30,15 @@ def next_revision(name: str) -> int:
     return (latest or 0) + 1
 
 
+def create_schema(name: str, mode: str, rules_json: dict) -> WikiSchema:
+    """새 revision으로 스키마 행을 만든다. 같은 이름의 동시 생성은 이름별로 직렬화한다."""
+    with transaction.atomic():
+        advisory_xact_lock(f"schema:{name}")
+        return WikiSchema.objects.create(
+            name=name, mode=mode, revision=next_revision(name), rules_json=rules_json
+        )
+
+
 def chat_schema(schema_id, message: str) -> tuple[WikiSchema, str]:
     """매 턴 새 `WikiSchema(mode=chat)` 행을 만든다. 기준 스키마는 바꾸지 않는다.
 
@@ -36,19 +48,16 @@ def chat_schema(schema_id, message: str) -> tuple[WikiSchema, str]:
     base = WikiSchema.objects.get(pk=schema_id) if schema_id else None
     messages = [("system", SYSTEM), ("human", _request(base, message))]
     for _ in range(2):
-        result = _generate(messages, base)
         try:
+            result = _generate(messages, base)
             rules = RulesJson.model_validate(result.rules_json.model_dump()).model_dump()
             break
-        except ValidationError:
+        except (ValidationError, LlmOutputInvalid):
             continue
     else:
         raise LlmOutputInvalid()
     name = base.name if base else result.name
-    schema = WikiSchema.objects.create(
-        name=name, mode=WikiSchema.Mode.CHAT, revision=next_revision(name), rules_json=rules
-    )
-    return schema, result.reply
+    return create_schema(name, WikiSchema.Mode.CHAT, rules), result.reply
 
 
 def _request(base: WikiSchema | None, message: str) -> str:
@@ -59,7 +68,7 @@ def _request(base: WikiSchema | None, message: str) -> str:
 def _generate(messages, base: WikiSchema | None) -> LlmSchemaChat:
     if not settings.USE_MOCK_LLM:
         return llm.invoke_structured(messages, LlmSchemaChat)
-    source = base or WikiSchema.objects.get(mode=WikiSchema.Mode.PRESET, name="개념 위키")
+    source = base or preset_schema()
     return LlmSchemaChat.model_validate(
         {
             "name": "대화형 스키마",

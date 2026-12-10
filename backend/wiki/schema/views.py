@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from wiki.models import WikiSchema
 from wiki.schema.rules import RulesJson
-from wiki.schema.services import chat_schema, next_revision
+from wiki.schema.services import chat_schema, create_schema
 
 
 def pydantic_errors(exc: ValidationError) -> list[str]:
@@ -25,8 +25,7 @@ class WikiSchemaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(pydantic_errors(exc)) from exc
 
     def create(self, validated_data):
-        validated_data["revision"] = next_revision(validated_data["name"])
-        return super().create(validated_data)
+        return create_schema(**validated_data)
 
 
 class WikiSchemaListView(generics.ListCreateAPIView):

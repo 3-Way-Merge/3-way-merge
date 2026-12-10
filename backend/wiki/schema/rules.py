@@ -40,12 +40,23 @@ class RulesJson(BaseModel):
 
 
 # LLM 대화형 생성용 느슨한 스키마 (모든 키 필수, 제약 없음). 저장 전 RulesJson으로 다시 검증한다
+# OpenAI strict json_schema는 기본값이 있는 필드와 dict(추가 키)를 받지 않는다
+class LlmCategory(BaseModel):
+    name: str
+    description: str
+
+
+class LlmRelationType(BaseModel):
+    type: str
+    criteria: str
+
+
 class LlmRules(BaseModel):
     classification_criteria: str
-    categories: list[Category]
+    categories: list[LlmCategory]
     sections: list[str]
     preserve_questions: bool
-    relation_types: list[dict[str, str]]
+    relation_types: list[LlmRelationType]
 
 
 class LlmSchemaChat(BaseModel):

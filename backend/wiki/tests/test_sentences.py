@@ -69,3 +69,30 @@ def test_append_sentence_goes_to_end_of_section_or_new_section(section, expected
 def test_append_sentence_fills_empty_section_and_numbers_after_largest():
     assert append_sentence("## 개요\n", "개요", "첫 문장.", 1) == "## 개요\n첫 문장.[1]\n"
     assert next_marker_no(BODY, ["s1", "s7"]) == 8
+
+
+def test_indented_code_fence_inside_list_is_masked():
+    body = "- 예시 문장이다.[1]\n  ```python\n  a[2]\n  ```"
+
+    assert _texts(body) == [(1, "예시 문장이다.")]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "## 예제\n설명이다.[1]\n```sql\nSELECT 1;\n```\n",
+        "## 예제\n설명이다.[1]\n### 세부\n",
+        "## 예제\n설명이다.[1] 출처 없는 덧붙임.",
+    ],
+)
+def test_append_starts_new_paragraph_when_section_does_not_end_with_marker(body):
+    result = append_sentence(body, "예제", "새 사실이다.", 2)
+
+    assert "\n\n새 사실이다.[2]" in result
+    assert [n for n, *_ in parse_markers(result)] == [1, 2]
+
+
+def test_heading_with_hash_in_title_is_matched():
+    body = "## C# 기초\n문장이다.[1]"
+
+    assert append_sentence(body, "C# 기초", "새 문장.", 2) == "## C# 기초\n문장이다.[1] 새 문장.[2]"

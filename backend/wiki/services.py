@@ -5,6 +5,7 @@
 
 import hashlib
 import logging
+import re
 
 from django.conf import settings
 from django.db import transaction
@@ -14,10 +15,15 @@ from collector.models import SourceChunk, SourceVersion
 from search_rag import contracts
 from wiki import llm
 from wiki.compiler import mock, prompt
-from wiki.compiler.output import LlmDreamingOp, LlmDreamingResult, LlmDreamingUpdate
+from wiki.compiler.output import (
+    LlmCompileResult,
+    LlmDreamingOp,
+    LlmDreamingResult,
+    LlmDreamingUpdate,
+)
 from wiki.compiler.service import check_pages, save_pages
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid, VersionConflict
-from wiki.jobs import find_active_job, start_job
+from wiki.jobs import start_job_once
 from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
 from wiki.sentences import (
     MARKER,
@@ -25,6 +31,7 @@ from wiki.sentences import (
     build_sentences,
     carry_sentences,
     next_marker_no,
+    sentence_text,
 )
 from wiki.validator.citations import match_quote
 from wiki.versions import create_version, current_version, relations_of
@@ -81,9 +88,7 @@ def save_user_edit(
 
 def start_dreaming() -> Job:
     """Dreaming Job을 시작한다. 대기·실행 중인 Dreaming이 있으면 그 Job을 돌려준다."""
-    return find_active_job(Job.JobType.DREAMING, DREAMING_HASH) or start_job(
-        Job.JobType.DREAMING, DREAMING_HASH, run_dreaming
-    )
+    return start_job_once(Job.JobType.DREAMING, DREAMING_HASH, run_dreaming)
 
 
 def run_dreaming() -> dict:
@@ -93,7 +98,8 @@ def run_dreaming() -> dict:
     성공한 원문이 하나도 없을 때만 첫 예외를 다시 낸다 (docs/SPEC.md §8.2).
     """
     schema = new_page_schema()
-    versions = select_sources()
+    done = processed_source_versions()
+    versions = select_sources(done)
     summary = {
         "sources_read": 0,
         "pages_created": 0,
@@ -107,7 +113,7 @@ def run_dreaming() -> dict:
     first_error = None
     for version in versions:
         try:
-            stats = _dream_one(version, schema)
+            stats = _dream_one(version, schema, done)
         except Exception as exc:
             logger.error("Dreaming failed for source %s with %s", version.id, type(exc).__name__)
             summary["failed_source_version_ids"].append(str(version.id))
@@ -122,10 +128,11 @@ def run_dreaming() -> dict:
     return summary
 
 
-def select_sources() -> list[SourceVersion]:
-    """아직 처리하지 않은 원문 최신 버전.
+def processed_source_versions() -> set[str]:
+    """이미 처리한 원문 버전 ID.
 
-    어느 위키 버전에도 인용되지 않았고, 성공한 Dreaming의 처리 목록에도 없는 것만 고른다.
+    위키에 인용됐거나, 그 원문으로 만든 Proposal이 있거나(원문별 트랜잭션 안에서 기록되므로
+    Job이 끝나기 전에 워커가 죽어도 남는다), 성공한 Dreaming의 처리 목록에 있는 버전이다.
     """
     done = set()
     for summary in Job.objects.filter(
@@ -136,6 +143,17 @@ def select_sources() -> list[SourceVersion]:
         str(pk)
         for pk in WikiCitation.objects.values_list("source_chunk__source_version_id", flat=True)
     )
+    done.update(
+        Proposal.objects.exclude(candidate_json__source_version_id=None).values_list(
+            "candidate_json__source_version_id", flat=True
+        )
+    )
+    return done
+
+
+def select_sources(done: set[str] | None = None) -> list[SourceVersion]:
+    """아직 처리하지 않은 원문 최신 버전 (`processed_source_versions`에 없는 것)."""
+    done = processed_source_versions() if done is None else done
     latest = (
         SourceVersion.objects.select_related("document")
         .order_by("document_id", "-version_no")
@@ -156,16 +174,23 @@ def new_page_schema() -> WikiSchema:
         .first()
     )
     schema = WikiSchema.objects.filter(pk=(summary or {}).get("schema_id")).first()
-    return schema or WikiSchema.objects.get(mode=WikiSchema.Mode.PRESET, name="개념 위키")
+    return schema or preset_schema()
 
 
-def _new_chunks(version: SourceVersion) -> list[SourceChunk]:
-    """이전 버전에 같은 문단이 있던 청크는 뺀다. 원문 v2에서 바뀐 부분만 대조하기 위함이다."""
+def preset_schema() -> WikiSchema | None:
+    """프리셋 `개념 위키`. 같은 이름의 개정판이 생겨도 시드(가장 낮은 revision)를 쓴다."""
+    presets = WikiSchema.objects.filter(mode=WikiSchema.Mode.PRESET, name="개념 위키")
+    return presets.order_by("revision").first()
+
+
+def _new_chunks(version: SourceVersion, done: set[str]) -> list[SourceChunk]:
+    """이미 처리한 이전 버전에 같은 문단이 있던 청크는 뺀다. 원문 v2에서 바뀐 부분만 대조한다."""
     seen = {
         " ".join(text.split())
         for text in SourceChunk.objects.filter(
             source_version__document_id=version.document_id,
             source_version__version_no__lt=version.version_no,
+            source_version_id__in=done,
         ).values_list("body_text", flat=True)
     }
     chunks = SourceChunk.objects.filter(source_version=version).order_by("ordinal")
@@ -190,9 +215,9 @@ def _generate_dreaming(messages, document, chunks, candidates) -> LlmDreamingRes
         return llm.invoke_structured(messages, LlmDreamingResult)
 
 
-def _dream_one(version: SourceVersion, schema: WikiSchema) -> dict:
+def _dream_one(version: SourceVersion, schema: WikiSchema, done: set[str]) -> dict:
     stats = {"pages_created": 0, "pages_updated": 0, "proposals_created": 0, "wiki_version_ids": []}
-    chunks = _new_chunks(version)
+    chunks = _new_chunks(version, done)
     if not chunks:
         return stats
     chunk_texts = {str(c.id): c.body_text for c in chunks}
@@ -204,7 +229,9 @@ def _dream_one(version: SourceVersion, schema: WikiSchema) -> dict:
     result = _generate_dreaming(messages, version.document, chunks, candidates)
     errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
     if errors:
-        repair = prompt.build_repair_messages(messages, [(result.model_dump(), errors)])
+        repair = prompt.build_repair_messages(
+            messages, [(result.model_dump(), errors)], prompt.DREAMING_REPAIR
+        )
         result = _generate_dreaming(repair, version.document, chunks, candidates)
         errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
         if errors:
@@ -214,7 +241,7 @@ def _dream_one(version: SourceVersion, schema: WikiSchema) -> dict:
     snapshots = {page.slug: page for page, _ in candidates}
     with transaction.atomic():
         for update in result.updates:
-            _apply_update(update, snapshots[update.slug], stats)
+            _apply_update(update, snapshots[update.slug], stats, str(version.id))
         if new_pages:
             saved = save_pages(new_pages, {}, schema, {})
             stats["pages_created"] += saved["pages_created"]
@@ -244,9 +271,9 @@ def _check_dreaming(result: LlmDreamingResult, candidates, chunk_texts) -> tuple
     # 이미 있는 slug의 새 문서는 만들지 않는다 (기존 문서 갱신은 updates로만 한다)
     existing = set(WikiPage.objects.values_list("slug", flat=True))
     passed = {}
-    fresh = [page for page in result.new_pages if page.slug not in existing]
-    for raw, page_errors, _ in check_pages(fresh, chunk_texts, passed):
-        errors += [f"새 문서 {raw.slug}: {e}" for e in page_errors]
+    fresh = LlmCompileResult(pages=[p for p in result.new_pages if p.slug not in existing])
+    for slug, _, page_errors, _ in check_pages(fresh, chunk_texts, passed):
+        errors += [f"새 문서 {slug}: {e}" for e in page_errors]
     return errors, passed
 
 
@@ -254,9 +281,16 @@ def _check_op(op: LlmDreamingOp, sentence_ids: set[str], chunk_texts) -> list[st
     """op를 검사하고 통과한 인용문은 원문 구간으로 바꾼다. text·section_title은 한 줄로 만든다."""
     if op.op not in ("add", "replace", "delete"):
         return [f"op {op.op}는 add·replace·delete 중 하나가 아닙니다."]
-    op.text = " ".join(MARKER.sub("", op.text).split()).lstrip("# ")
-    op.section_title = " ".join((op.section_title or "").replace("#", " ").split()) or None
+    text = op.text
+    # [1][2]처럼 붙은 마커는 한 번에 다 지워지지 않으므로 바뀌지 않을 때까지 지운다
+    while (stripped := MARKER.sub("", text)) != text:
+        text = stripped
+    op.text = " ".join(text.split()).lstrip("# ")
+    op.section_title = " ".join(re.sub(r"^#+", "", (op.section_title or "").strip()).split())
+    op.section_title = op.section_title or None
     errors = []
+    if op.op != "delete" and op.text.endswith(("]", "\\")):
+        errors.append("text가 ]나 \\로 끝나면 출처 마커가 인식되지 않습니다.")
     if op.op == "add":
         op.sentence_id = None
     elif op.sentence_id not in sentence_ids:
@@ -277,7 +311,9 @@ def _check_op(op: LlmDreamingOp, sentence_ids: set[str], chunk_texts) -> list[st
     return errors
 
 
-def _apply_update(update: LlmDreamingUpdate, snapshot: WikiPage, stats: dict) -> None:
+def _apply_update(
+    update: LlmDreamingUpdate, snapshot: WikiPage, stats: dict, source_version_id: str
+) -> None:
     """add는 자동 반영하고, replace·delete와 보호 문서의 모든 op는 Proposal로 만든다.
 
     LLM을 기다리는 동안 `user_edited`가 켜졌으면 그 문서도 보호 문서로 본다. 자동 버전을 먼저 만든
@@ -293,6 +329,9 @@ def _apply_update(update: LlmDreamingUpdate, snapshot: WikiPage, stats: dict) ->
         for op in auto:
             n = next_marker_no(body, old)
             body = append_sentence(body, op.section_title, op.text, n)
+            if sentence_text(body, n) != op.text:
+                # 사람 검토 없이 반영되므로, 붙인 문장이 마커로 읽히지 않으면 이 원문을 실패시킨다
+                raise ValueError(f"appended sentence s{n} is not parsed back")
             added += [(f"s{n}", c.source_chunk_id, c.quote_text) for c in op.citations]
         new_ids = {sid for sid, _, _ in added}
         version = create_version(
@@ -341,6 +380,7 @@ def _apply_update(update: LlmDreamingUpdate, snapshot: WikiPage, stats: dict) ->
                 "sentence_id": op.sentence_id,
                 "section_title": op.section_title,
                 "change_summary": update.change_summary,
+                "source_version_id": source_version_id,
             },
         )
         stats["proposals_created"] += 1

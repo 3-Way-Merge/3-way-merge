@@ -4,7 +4,8 @@ import re
 
 # [[2024]]·[t][1]·\[1] 은 앞 글자로, [1](url)·[1]: url·[[1]] 은 뒤 글자로 제외한다
 MARKER = re.compile(r"(?<![\[\]\\])\[(\d+)\](?![(\]:])")
-FENCE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1[^\n]*$", re.M | re.S)
+# 목록 안의 코드 블록처럼 들여쓴 펜스도 가린다
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+")
 
@@ -64,7 +65,8 @@ def carry_sentences(old_sentences: list[dict], body: str) -> list[dict]:
     return sentences
 
 
-HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$", re.M)
+# 닫는 #은 앞에 공백이 있을 때만 떼어 낸다 ("C#" 같은 제목을 지키기 위함)
+HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M)
 
 
 def next_marker_no(body: str, sentence_ids) -> int:
@@ -75,9 +77,11 @@ def next_marker_no(body: str, sentence_ids) -> int:
 
 
 def append_sentence(body: str, section_title: str | None, text: str, n: int) -> str:
-    """`section_title` 소제목(H2/H3) 구간의 마지막 줄 끝에 ` {text}[n]`을 붙인다.
+    """`section_title` 소제목(H2/H3) 구간 끝에 `{text}[n]`을 붙인다.
 
-    소제목이 없으면 본문 끝에 `## {section_title}`을 새로 만들고, 제목이 없으면 본문 끝 줄에 붙인다.
+    구간의 마지막 줄이 출처 마커로 끝나는 문장이면 그 줄에 이어 쓰고, 코드 블록·하위 소제목·
+    출처 없는 글로 끝나면 새 단락으로 쓴다. 소제목이 없으면 본문 끝에 `## {section_title}`을
+    새로 만들고, 제목을 주지 않으면 본문 끝에 같은 규칙으로 붙인다.
     """
     sentence = f"{text}[{n}]"
     masked = mask_code(body)
@@ -91,11 +95,21 @@ def append_sentence(body: str, section_title: str | None, text: str, n: int) -> 
         section = body[h.end() : end].rstrip()
         if not section.strip():
             return f"{body[: h.end()]}\n{sentence}{body[h.end() :]}"
-        cut = h.end() + len(section)
-        return f"{body[:cut]} {sentence}{body[cut:]}"
+        return _append_at(body, h.end() + len(section), sentence)
     if title:
         return f"{body.rstrip()}\n\n## {title}\n{sentence}\n"
-    return f"{body.rstrip()} {sentence}\n"
+    return _append_at(body.rstrip(), len(body.rstrip()), sentence) + "\n"
+
+
+def _append_at(body: str, cut: int, sentence: str) -> str:
+    same_line = any(end == cut for *_, end in parse_markers(body))
+    joint = " " if same_line else "\n\n"
+    return f"{body[:cut]}{joint}{sentence}{body[cut:]}"
+
+
+def sentence_text(body: str, n: int) -> str | None:
+    """마커 `[n]` 문장의 텍스트. 마커가 없거나 인식되지 않으면 None."""
+    return next((text for marker, text, *_ in parse_markers(body) if marker == n), None)
 
 
 def replace_sentence(body: str, n: int, text: str) -> str:

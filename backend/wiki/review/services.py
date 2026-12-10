@@ -30,7 +30,7 @@ def rollback(page_id, version_no: int) -> WikiPage:
         page.user_edited = target.author_type == WikiVersion.AuthorType.USER or any(
             s.get("user_edited") for s in target.sentences_json
         )
-        version = create_version(
+        create_version(
             page,
             schema_id=target.schema_id,
             body_md=target.body_md,
@@ -43,9 +43,9 @@ def rollback(page_id, version_no: int) -> WikiPage:
             metadata=target.metadata_json,
             change_summary=f"버전 {version_no}으로 되돌리기",
             author_type=WikiVersion.AuthorType.ROLLBACK,
+            # 사용자가 요청한 되돌리기는 내용이 같아도 이력과 재색인을 남긴다
+            skip_unchanged=False,
         )
-        if version is None:
-            page.refresh_from_db()
     return page
 
 
@@ -107,7 +107,9 @@ def _accept(proposal: Proposal, page: WikiPage) -> None:
             and old[s["sentence_id"]].get("user_edited", False),
         }
         for s in build_sentences(body)
-        if s["sentence_id"] in old or s["sentence_id"] == sid
+        # delete 뒤에도 같은 번호의 중복 마커가 남아 있으면 그 번호는 되살리지 않는다
+        if (s["sentence_id"] in old or s["sentence_id"] == sid)
+        and not (op == "delete" and s["sentence_id"] == sid)
     ]
     create_version(
         page,

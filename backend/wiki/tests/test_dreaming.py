@@ -17,7 +17,7 @@ from wiki.compiler.output import (
 )
 from wiki.errors import CitationVerificationFailed
 from wiki.models import Job, Proposal, WikiPage, WikiVersion
-from wiki.services import run_dreaming, select_sources
+from wiki.services import _check_op, _new_chunks, run_dreaming, select_sources
 
 SOURCES = pathlib.Path(__file__).resolve().parents[2] / "seeds" / "sources"
 PAGE_IDS = {
@@ -236,6 +236,62 @@ def test_dreaming_endpoint_starts_once_and_job_is_readable_with_token(db, settin
     assert second.json()["job_id"] == first.json()["job_id"]
     assert job.status_code == 200
     assert APIClient().get(f"/api/jobs/{first.json()['job_id']}/").status_code == 401
+
+
+def test_op_text_with_adjacent_markers_is_cleaned_and_bracket_ending_is_rejected():
+    chunk_texts = {"c1": "RRF는 순위만으로 두 검색 결과를 결합한다."}
+    citation = [LlmCitation(source_chunk_id="c1", quote_text="RRF는 순위만으로 두 검색 결과를")]
+    adjacent = LlmDreamingOp(
+        op="add",
+        sentence_id=None,
+        section_title="## C# 기초",
+        text="RRF는 순위만으로 결합한다[1][2].",
+        citations=citation,
+    )
+    bracket = LlmDreamingOp(
+        op="add",
+        sentence_id=None,
+        section_title=None,
+        text="자세한 원리는 [[rag|RAG]]",
+        citations=citation,
+    )
+
+    assert _check_op(adjacent, set(), chunk_texts) == []
+    assert adjacent.text == "RRF는 순위만으로 결합한다." and adjacent.section_title == "C# 기초"
+    assert _check_op(bracket, set(), chunk_texts) != []
+
+
+def test_proposal_records_its_source_so_a_crashed_run_does_not_repeat_it(
+    demo, monkeypatch, settings
+):
+    conflict = _add_source("04-conflict-chunk-size.md")
+    _fake(
+        monkeypatch,
+        settings,
+        {"청크 크기": _update("chunking", _op("replace", conflict, sentence_id="s1"))},
+    )
+
+    run_dreaming()
+
+    assert Proposal.objects.get().candidate_json["source_version_id"] == str(conflict.id)
+    assert select_sources() == []
+
+
+def test_unprocessed_earlier_version_does_not_hide_paragraphs(demo):
+    v1 = _add_source("03-reinforce-hybrid-rrf.md")
+    v2 = SourceVersion.objects.create(
+        document=v1.document, version_no=2, content_hash="b" * 64, body_md=v1.body_md
+    )
+    for chunk in SourceChunk.objects.filter(source_version=v1):
+        SourceChunk.objects.create(
+            source_version=v2,
+            locator=chunk.locator,
+            body_text=chunk.body_text,
+            ordinal=chunk.ordinal,
+        )
+
+    assert len(_new_chunks(v2, set())) == SourceChunk.objects.filter(source_version=v1).count()
+    assert _new_chunks(v2, {str(v1.id)}) == []
 
 
 def test_topic_collected_source_is_dreamed_like_any_other(demo, monkeypatch, settings):

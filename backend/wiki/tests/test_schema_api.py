@@ -1,13 +1,18 @@
 import json
 import pathlib
+import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
 from django.core.management import call_command
+from django.db import connection
 from rest_framework.test import APIClient
 
 from wiki import llm
+from wiki.errors import LlmOutputInvalid
 from wiki.models import WikiSchema
+from wiki.schema import services as schema_services
 from wiki.schema.rules import LlmSchemaChat, RulesJson
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -128,3 +133,70 @@ def test_schema_chat_with_invalid_llm_rules_twice_returns_502(settings, monkeypa
     assert response.status_code == 502
     assert response.json()["error_code"] == "LLM_OUTPUT_INVALID"
     assert not WikiSchema.objects.filter(name="잘못된 규칙").exists()
+
+
+@pytest.mark.django_db
+def test_schema_chat_retries_once_after_unparseable_llm_output(settings, monkeypatch):
+    settings.DEV_BYPASS_AUTH = True
+    settings.USE_MOCK_LLM = False
+    call_command("loaddata", "demo", verbosity=0)
+    good = LlmSchemaChat.model_validate(
+        {
+            "name": "재시도 스키마",
+            "rules_json": {
+                "classification_criteria": "개념 단위",
+                "categories": [],
+                "sections": ["개요"],
+                "preserve_questions": False,
+                "relation_types": [{"type": "broader", "criteria": "상위 개념"}],
+            },
+            "reply": "만들었습니다.",
+        }
+    )
+    answers = iter([LlmOutputInvalid(), good])
+
+    def invoke(messages, schema):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(llm, "invoke_structured", invoke)
+
+    response = APIClient().post("/api/schemas/chat/", {"message": "규칙"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["schema"]["name"] == "재시도 스키마"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_schema_creates_with_same_name_get_distinct_revisions(settings, monkeypatch):
+    settings.DEV_BYPASS_AUTH = True
+    request = _create_example()["request"]
+    real_next = schema_services.next_revision
+    barrier = threading.Barrier(2)
+
+    def slow_next(name):
+        # 락이 없으면 두 요청이 같은 최대값을 읽은 뒤 저장한다
+        revision = real_next(name)
+        time.sleep(0.3)
+        return revision
+
+    monkeypatch.setattr(schema_services, "next_revision", slow_next)
+    revisions = []
+
+    def create():
+        barrier.wait()
+        try:
+            response = APIClient().post("/api/schemas/", request, format="json")
+            revisions.append(response.json()["revision"])
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=create) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert sorted(revisions) == [1, 2]

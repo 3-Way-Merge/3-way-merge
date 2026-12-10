@@ -5,7 +5,7 @@ import pytest
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
-from wiki.models import WikiVersion
+from wiki.models import WikiPage, WikiVersion
 
 API_EXAMPLES = pathlib.Path(__file__).resolve().parents[3] / "docs/contracts/api_examples.json"
 RAG_ID = "00000006-0000-4000-8000-000000000001"
@@ -82,6 +82,21 @@ def test_rollback_to_unknown_version_returns_404(api):
 
     assert response.status_code == 404
     assert response.json()["error_code"] == "NOT_FOUND"
+
+
+def test_rollback_to_identical_content_still_records_rollback_version(
+    api, django_capture_on_commit_callbacks, reindex_calls
+):
+    v1_body = WikiVersion.objects.get(wiki_page_id=RAG_ID, version_no=1).body_md
+    WikiPage.objects.filter(pk=RAG_ID).update(user_edited=True)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = api.post(f"/api/wiki/pages/{RAG_ID}/rollback/", {"version_no": 1}, format="json")
+
+    data = response.json()
+    assert data["current_version_no"] == 2 and data["user_edited"] is False
+    assert data["version"]["author_type"] == "rollback" and data["version"]["body_md"] == v1_body
+    assert reindex_calls == [RAG_ID]
 
 
 def test_timeline_lists_only_newly_cited_sources_per_version(api):
