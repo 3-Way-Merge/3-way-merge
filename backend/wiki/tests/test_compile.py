@@ -105,7 +105,8 @@ def test_one_bad_page_is_reported_and_good_page_is_saved(demo, monkeypatch):
 
 def test_broken_llm_output_twice_fails_and_keeps_wiki(demo, monkeypatch):
     class _BrokenModel:
-        def with_structured_output(self, schema):
+        def with_structured_output(self, schema, method):
+            assert method == "json_schema"  # 도구 강제를 못 받는 모델에서도 구조화 출력
             return self
 
         def invoke(self, messages):
