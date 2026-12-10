@@ -1,7 +1,7 @@
 # DB 명세서 (`docs/DB_SPEC.md`)
 
 > 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`6. DB모델링`, `7. DB명세서` 기준)
-> PostgreSQL 16 단일 진실 공급원(SoT) **총 12개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
+> 단일 진실 공급원(SoT)인 PostgreSQL 16의 **총 12개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
 
 ## 공통 DB 규칙
 - **PK**: 전 테이블 `UUID`
@@ -69,7 +69,7 @@
 | `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` · 생성 후 변경 금지(`docs/SPEC.md` §8.1) |
 | `title` | `TEXT` | NO | - | 개념·토픽 제목 |
 | `current_version_no` | `INTEGER` | NO | - | 현재 활성 위키 버전 번호 (`wiki_version`과 일치) |
-| `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true` 시 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
+| `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true`이면 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
 | `updated_at` | `TIMESTAMPTZ` | NO | - | 최근 갱신 시각 (UTC) |
 
 ## 7. `wiki_version` *(불변 위키 버전 이력 · UPDATE 금지)*

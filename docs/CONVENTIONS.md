@@ -1,6 +1,6 @@
 # 팀 개발 컨벤션 (`CONVENTIONS.md`)
 
-2주 스프린트 동안 3명의 팀원이 대기 없이 병렬 개발하고 안전하게 통합하기 위한 기본 규칙입니다.
+2주 스프린트 동안 팀원 3명이 대기 없이 병렬 개발하고 안전하게 통합하기 위한 기본 규칙입니다.
 
 ---
 
@@ -26,7 +26,7 @@
 
 ### PR & 코드 리뷰
 - PR 1건당 WBS 작업 1~2개 범위로 작게 유지합니다.
-- PR 생성 시 `.github/PULL_REQUEST_TEMPLATE.md`를 채우고, 타 파트 팀원 1명 이상 확인 후 머지합니다.
+- PR을 만들 때 `.github/PULL_REQUEST_TEMPLATE.md`를 채우고 타 파트 팀원 1명 이상이 확인한 뒤 머지합니다.
   - 최수빈(팀원 1) PR → 홍석진 / 김혜현 검토
   - 홍석진(팀원 2) PR → 최수빈 / 김혜현 검토
   - 김혜현(팀원 3) PR → 최수빈 / 홍석진 검토
@@ -38,7 +38,7 @@
 
 ### Python (`backend/`)
 - **포매터 / 린터**: `ruff check` & `ruff format` (`backend/pyproject.toml` 기준, 줄 길이 100자)
-- **타입 힌트**: 서비스 계층 및 공용 계약 함수(`search_wiki`, `reindex_wiki_page` 등)는 타입 힌트를 필수 작성합니다.
+- **타입 힌트**: 서비스 계층과 공용 계약 함수(`search_wiki`, `reindex_wiki_page` 등)에는 타입 힌트를 반드시 씁니다.
 - **테스트**: `pytest` 사용, 각 앱 하위 `tests/` 디렉터리에 `test_*.py`로 작성합니다.
 
 ### Vue / JavaScript (`frontend/`)

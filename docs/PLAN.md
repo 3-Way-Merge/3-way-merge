@@ -56,13 +56,13 @@
 ### 지연 시 즉시 적용할 컷라인 (Plan B)
 - **Day 7 (12/13) 기준 지연 시**: Google OAuth(`FR-01`)를 사전 발급 단일 데모 계정으로 대체하고, `user_edited` 보호를 문서 단위로 유지한다.
 - **Day 10 (12/16) 기준 지연 시**: 토픽 자율 수집(`FR-04`) 채널을 뉴스 API 또는 RSS 1종으로 축소하고, 수집 인박스·제외 피드백 기능은 생략한다.
-- **서버 OOM 반복 시**: Elasticsearch 컨테이너를 내리고 PostgreSQL `pgvector`를 활성화하여 `search_wiki`와 `reindex_wiki_page` 내부 구현만 교체한다.
+- **서버 OOM 반복 시**: Elasticsearch 컨테이너를 내리고 PostgreSQL `pgvector`를 활성화해 `search_wiki`와 `reindex_wiki_page` 내부 구현만 교체한다.
 
 ---
 
 ## 5. Post-MVP 확장 계획 (SilverBullet.md 벤치마킹 기반)
 
-> 2주 MVP 1~3 완료·동결(12/18) 이후 고도화 단계에서 검토·추진할 확장 계획입니다. §5.2의 백로그는 파트 분배 및 기존 DB/API 계약 변경을 포함하지 않으며, 실제 착수 시 `docs/SPEC.md`·`docs/DB_SPEC.md` 등 명세를 먼저 갱신합니다. 예외로 §5.1의 확장 슬롯 3가지는 Day 1 계약 잠금(T02)에서 이미 명세에 반영했습니다.
+> 2주 MVP 1~3 완료·동결(12/18) 이후 고도화 단계에서 검토·추진할 확장 계획입니다. §5.2의 백로그는 파트 분배 및 기존 DB/API 계약 변경을 포함하지 않으며 실제로 착수할 때 `docs/SPEC.md`·`docs/DB_SPEC.md` 등 명세를 먼저 갱신합니다. 예외로 §5.1의 확장 슬롯 3가지는 Day 1 계약 잠금(T02)에서 이미 명세에 반영했습니다.
 
 ### 5.1 Day 1 계약에 반영한 확장 슬롯
 향후 Post-MVP 기능을 붙일 때 불변 이력(`wiki_version`) 재컴파일이나 대규모 리팩터링 비용을 줄이기 위해 Day 1 계약에 미리 반영한 자리입니다. 상세는 각 기준 문서를 따릅니다.
