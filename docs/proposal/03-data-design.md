@@ -3,7 +3,7 @@
 
 표기는 README 범례를 따른다.
 
-> **기준 문서**: `docs/DB_SPEC.md`(테이블·컬럼), `docs/SPEC.md` §5·§6.2·§7·§8(외부 연동·색인·API·가공 규칙), `docs/contracts/api_examples.json`(응답 필드). 위키 쪽 코드 근거는 리뷰 중인 PR #9~#14입니다(`feat/T23-issue-timeline` 기준).
+> **기준 문서**: `docs/DB_SPEC.md`(테이블·컬럼), `docs/SPEC.md` §5·§6.2·§7·§8(외부 연동·색인·API·가공 규칙), `docs/contracts/api_examples.json`(응답 필드). 위키 쪽 코드 근거는 `main`(PR #9~#12 병합)과 리뷰 중인 PR #13·#14입니다(`feat/T23-issue-timeline` 기준).
 >
 > **샘플**: 외부 소스 수치는 2026-12-10T00:22~00:25Z(UTC)에 확인했습니다. 요청은 일반 User-Agent로 호스트마다 3회 이내만 보냈고, 받은 응답은 저장소에 넣지 않았습니다 [확인]. 근거의 `계산`은 확인한 수치로 계산한 값입니다.
 >

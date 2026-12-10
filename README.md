@@ -4,7 +4,7 @@ Notion 필기와 관심 토픽 문서(뉴스·RSS·arXiv)를 모아 문장마다
 
 > 교육 과정 "프로젝트 기획(12회차)" 산출물인 **서비스 기획서 초안**입니다. 구현과 발표의 기준이며, 구현하며 확인한 사실과 바뀐 결정을 반영해 계속 갱신합니다.
 > - 기준일: 2026-12-10
-> - 설계 기준: `main`과 리뷰 중인 PR #9~#14
+> - 설계 기준: `main`(PR #9~#12 병합, 2026-12-10)과 리뷰 중인 PR #13·#14
 > - 구현의 세부 계약(필드명·상태 코드·테이블)은 `docs/SPEC.md`, `docs/DB_SPEC.md`, `docs/contracts/`가 기준이고, 이 기획서와 다르면 그 문서가 우선합니다.
 
 ## 목차
@@ -203,7 +203,8 @@ AI API 호출 (모델은 `.env.example` 기준 `LLM_PROVIDER=openai`, `LLM_MODEL
 | 구분 | 내용 |
 | --- | --- |
 | `main`에 병합됨 | T01~T03, T08(프리셋 3종, `GET /api/schemas/`), T28(Job, 인증 우회, 에러 형식) (PR #1~#8) [확인] |
-| 리뷰 중(홍석진) | PR #9(T09 컴파일·출처 검증) → #10(T10 위키 API, `job.created_at` 마이그레이션) → #11(T18 버전·롤백·스키마 생성) → #12(T15 Dreaming·DAG) → #13(T18 제안·브리핑·대화형 스키마) → #14(T23 타임라인·토픽 DAG). 앞 PR 위에 쌓은 스택이라 이 순서로 병합한다 [확인] |
+| 병합(홍석진, 12/10) | PR #9(T09 컴파일·출처 검증) → #10(T10 위키 API, `job.created_at` 마이그레이션) → #11(T18 버전·롤백·스키마 생성) → #12(T15 Dreaming·DAG) [확인] |
+| 리뷰 중(홍석진) | #13(T18 제안·브리핑·대화형 스키마) → #14(T23 타임라인·토픽 DAG). 앞 PR 위에 쌓은 스택이라 이 순서로 병합한다 [확인] |
 | 아직 병합 전 | 최수빈 T04~T07(수집), 김혜현 T11·T12(화면)와 `search_rag` DB Mock [확인] |
 | 화면 | 프론트엔드는 빈 화면 2개(`frontend/src/views/`)뿐이라 S01~S09 9개 화면이 남았다 [확인] |
 | LLM | 실제 API는 아직 호출하지 않았다. `USE_MOCK_LLM=true`로 개발 중이다 [확인] |
@@ -224,7 +225,7 @@ AI API 호출 (모델은 `.env.example` 기준 `LLM_PROVIDER=openai`, `LLM_MODEL
 | 외부 데이터 반복 수집 | Notion 증분 수집(`last_edited`, T19)과 관심 토픽 자동 수집 DAG(매일 KST 02:00, T22·T23). 채널은 `rss`·`arxiv`를 쓰고, `news`는 팀 결정 전까지 미지원으로 둔다 [미확인] (→ 6절(DR19)) | 수집 Job(`collect`), 토픽 수집 DAG(`topic_collect`)·토픽 Job(`topic`) | `topic`, `source_document`, `source_version`, `source_chunk` | S02, S08 | 토픽 DAG 래퍼만 있음(PR #14). 수집 로직은 미구현이고, Notion 증분 수집을 부르는 DAG·엔드포인트도 아직 없음 [확인] |
 | 실시간 가공 | 사용자가 요청하면 컴파일한다(`202` + `job_id` 폴링). 직접 편집 저장, 제안 수락, 롤백은 즉시 새 버전을 만들고, 커밋 직후 ES를 재색인한다. 재색인이 실패해도 저장은 유지한다 (→ 6절(DR9)) | 컴파일 Job(`compile`), 재색인(`reindex_wiki_page`) | `job`, `wiki_version`, `wiki_citation`, ES `wiki_sections` | S02 진행 상태, S03, S05, S06 | API는 PR #10~#13에 있음. 재색인 본체는 미구현이라 경고 로그만 남음 [확인] |
 | 정기 집계 | 야간 Dreaming(매일 KST 03:00)의 `job.result_summary`를 모닝 브리핑으로 보여 준다(읽은 원문 수, 자동 보강 수, 제안 수) | Dreaming DAG(`wiki_dreaming`), Dreaming Job(`dreaming`) | `job.result_summary` | S04 | PR #12·#13 [확인] |
-| 서비스 원본 저장 | PostgreSQL 16의 12개 테이블 | 모든 작업 | 12개 테이블 | 모든 화면 | 모델과 마이그레이션은 `main`에 있고, `job.created_at`을 더하는 `wiki` 마이그레이션 0003은 PR #10에 있음 [확인] |
+| 서비스 원본 저장 | PostgreSQL 16의 12개 테이블 | 모든 작업 | 12개 테이블 | 모든 화면 | 모델과 마이그레이션은 `main`에 있고, `job.created_at`을 더하는 `wiki` 마이그레이션 0003도 PR #10 병합으로 `main`에 있음 [확인] |
 | 검색 저장 | Elasticsearch `wiki_sections`. 위키 최신 버전의 H2/H3 섹션 하나가 ES 문서 하나다 | 재색인 | ES | S03 챗봇(간접) | T16 미구현 [확인] |
 | 장기 보관 | HDFS는 쓰지 않는다(8GB 서버 한 대, 3인 2주). 대신 불변 이력(`source_version`·`wiki_version`에 UPDATE·DELETE 없음), DB 일일 백업(T26), Notion 이미지 로컬 영구 저장(`LOCAL_MEDIA_ROOT`)으로 보관한다 (→ 6절(DR2)). ES는 PostgreSQL에서 다시 만들 수 있는 색인이라 따로 백업하지 않는다 [가정]. `LOCAL_MEDIA_ROOT`를 백업에 넣을지는 [미확인]. arXiv는 PDF 없이 초록만 보관한다 [가정: 확인한 이용 조건에 따른 설계]. GeekNews 요약을 불변 보관해도 되는지는 [미확인] | 수집 Job, 백업(T26) | `source_version`, `wiki_version`, 백업 파일, `LOCAL_MEDIA_ROOT` | S06, S09 | 불변 가드는 있음 [확인]. 백업은 미구현 [확인] |
 | 추천 | 내부 링크 자동 연결(FR-08, `[[slug\|제목]]`)과 문서 간 관계(`wiki_relation`) 저장. "연결 추천·백링크 화면"은 Could(O04) | 컴파일 Job, Dreaming Job | `wiki_version.body_md`, `wiki_relation` | S03 본문 링크 | PR #9 [확인] |

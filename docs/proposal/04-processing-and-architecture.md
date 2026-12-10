@@ -6,7 +6,7 @@
 **처리 원칙**: 사용자가 화면 앞에서 기다리는 결과는 **실시간**으로 처리한다. 요청이 오면 Job을 시작하고(`202` + `job_id`), 저장 직후 재색인한다. 외부 소스 수집과 원문·위키 대조처럼 하루 단위로도 충분하고 LLM 호출이 많은 일은 **정기 처리**(Airflow 야간 DAG)로 둔다. 웹 API는 저장된 결과만 읽는다(→ 4.7).
 
 **현재 상태 (2026-12-10)**
-- 코드가 있는 것은 Job 실행(`backend/wiki/jobs.py`), 컴파일, Dreaming, 재색인 호출부(`backend/wiki/versions.py`), DAG 2개다. Job 기본 실행(`start_job`, T28)은 `main`에 있고, `start_job_once`를 포함한 나머지는 리뷰 중인 PR #9~#14에 있다 [확인].
+- 코드가 있는 것은 Job 실행(`backend/wiki/jobs.py`), 컴파일, Dreaming, 재색인 호출부(`backend/wiki/versions.py`), DAG 2개다. Job 실행(`start_job`·`start_job_once`), 컴파일, Dreaming, DAG 2개는 PR #9~#12 병합으로 `main`에 있고, 제안·브리핑·타임라인은 리뷰 중인 PR #13·#14에 있다 [확인].
 - 수집(`backend/collector/`), ES 색인, RAG(`backend/search_rag/`)는 아직 골격만 있다. `search_wiki`·`reindex_wiki_page`는 `NotImplementedError`를 낸다 [확인].
 - 그래서 실제 경로의 Dreaming은 김혜현의 `search_wiki` DB Mock이 병합되기 전까지 원문마다 실패한다. 테스트는 `search_wiki`를 monkeypatch로 바꿔 끼웠다 [확인: PR #12 설명].
 - 실제 LLM API는 아직 한 번도 호출하지 않았다(`USE_MOCK_LLM=true`) [확인].
