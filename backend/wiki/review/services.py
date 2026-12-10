@@ -18,7 +18,7 @@ def rollback(page_id, version_no: int) -> WikiPage:
         page.user_edited = target.author_type == WikiVersion.AuthorType.USER or any(
             s.get("user_edited") for s in target.sentences_json
         )
-        version = create_version(
+        create_version(
             page,
             schema_id=target.schema_id,
             body_md=target.body_md,
@@ -31,8 +31,7 @@ def rollback(page_id, version_no: int) -> WikiPage:
             metadata=target.metadata_json,
             change_summary=f"버전 {version_no}으로 되돌리기",
             author_type=WikiVersion.AuthorType.ROLLBACK,
+            # 사용자가 요청한 되돌리기는 내용이 같아도 이력과 재색인을 남긴다
+            skip_unchanged=False,
         )
-        if version is None:
-            # 본문이 같아 새 버전이 없어도, 되돌린 버전 기준의 보호 표시는 남긴다
-            page.save(update_fields=["user_edited", "updated_at"])
     return page
