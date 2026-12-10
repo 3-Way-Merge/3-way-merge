@@ -40,3 +40,12 @@ def test_link_to_unknown_slug_keeps_display_text_only():
 def test_title_right_before_marker_is_not_linked():
     # [[embedding|임베딩]][1] 이 되면 [1]이 출처 마커로 읽히지 않는다
     assert link_titles("핵심은 임베딩[1]", TITLES, "doc") == "핵심은 임베딩[1]"
+
+
+def test_titles_inside_urls_markdown_links_and_longer_words_are_skipped():
+    titles = {"java": "Java", "embedding": "임베딩"}
+    body = "[임베딩 글](https://example.com/임베딩) JavaScript와 Java를 쓴다.[1]"
+
+    assert link_titles(body, titles, "doc") == (
+        "[임베딩 글](https://example.com/임베딩) JavaScript와 [[java|Java]]를 쓴다.[1]"
+    )
