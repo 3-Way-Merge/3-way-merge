@@ -84,12 +84,16 @@ def test_rollback_to_unknown_version_returns_404(api):
     assert response.json()["error_code"] == "NOT_FOUND"
 
 
-def test_rollback_to_identical_llm_version_clears_protection(api):
-    page_v1 = WikiVersion.objects.get(wiki_page_id=RAG_ID, version_no=1).body_md
+def test_rollback_to_identical_content_still_records_rollback_version(
+    api, django_capture_on_commit_callbacks, reindex_calls
+):
+    v1_body = WikiVersion.objects.get(wiki_page_id=RAG_ID, version_no=1).body_md
     WikiPage.objects.filter(pk=RAG_ID).update(user_edited=True)
 
-    response = api.post(f"/api/wiki/pages/{RAG_ID}/rollback/", {"version_no": 1}, format="json")
+    with django_capture_on_commit_callbacks(execute=True):
+        response = api.post(f"/api/wiki/pages/{RAG_ID}/rollback/", {"version_no": 1}, format="json")
 
-    assert response.json()["current_version_no"] == 1
-    assert response.json()["user_edited"] is False
-    assert response.json()["version"]["body_md"] == page_v1
+    data = response.json()
+    assert data["current_version_no"] == 2 and data["user_edited"] is False
+    assert data["version"]["author_type"] == "rollback" and data["version"]["body_md"] == v1_body
+    assert reindex_calls == [RAG_ID]

@@ -11,6 +11,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from config.exceptions import ApiError
+from wiki.locks import advisory_xact_lock
 from wiki.models import Job
 
 logger = logging.getLogger(__name__)
@@ -19,9 +20,10 @@ FAILURE_MESSAGE = "INTERNAL_ERROR: 작업 중 오류가 발생했습니다."
 
 _executor = ThreadPoolExecutor()
 
-# shortcut: 2시간 넘게 running인 Job은 재시작으로 버려진 것으로 보고 재사용하지 않는다.
-# queued로 남은 고아 Job은 가려내지 못한다. 고아 Job 복구를 만들면 이 기준을 지운다.
-ORPHAN_AFTER = timedelta(hours=2)
+# 이 시간을 넘긴 활성 Job은 프로세스 재시작 등으로 버려진 것으로 보고 실패로 정리한다.
+# shortcut: heartbeat 없이 시간으로만 판단한다. 2시간을 넘는 정상 작업이 생기면 늘린다
+QUEUED_ORPHAN_AFTER = timedelta(minutes=10)
+RUNNING_ORPHAN_AFTER = timedelta(hours=2)
 
 
 def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -> Job:
@@ -31,12 +33,22 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
     return job
 
 
-def find_active_job(job_type: str, input_hash: str) -> Job | None:
-    """같은 입력으로 대기·실행 중인 Job. 연타나 재시도로 같은 작업이 겹쳐 돌지 않게 한다."""
-    alive = Q(status=Job.Status.QUEUED) | Q(
-        status=Job.Status.RUNNING, started_at__gte=timezone.now() - ORPHAN_AFTER
-    )
-    return Job.objects.filter(alive, job_type=job_type, input_hash=input_hash).first()
+def start_job_once(job_type: str, input_hash: str, func: Callable[[], dict | None]) -> Job:
+    """같은 입력의 Job이 대기·실행 중이면 그 Job을, 아니면 새 Job을 돌려준다.
+
+    조회와 생성을 advisory lock으로 묶어 동시 요청도 Job 하나만 만든다. 버려진 활성 Job은
+    실패로 정리해 같은 입력을 다시 시작할 수 있게 한다.
+    """
+    with transaction.atomic():
+        advisory_xact_lock(f"job:{job_type}:{input_hash}")
+        same = Job.objects.filter(job_type=job_type, input_hash=input_hash)
+        now = timezone.now()
+        same.filter(
+            Q(status=Job.Status.QUEUED, created_at__lt=now - QUEUED_ORPHAN_AFTER)
+            | Q(status=Job.Status.RUNNING, started_at__lt=now - RUNNING_ORPHAN_AFTER)
+        ).update(status=Job.Status.FAILED, error_message=FAILURE_MESSAGE, finished_at=now)
+        active = same.filter(status__in=[Job.Status.QUEUED, Job.Status.RUNNING]).first()
+        return active or start_job(job_type, input_hash, func)
 
 
 def _failure_message(exc: Exception) -> str:

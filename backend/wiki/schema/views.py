@@ -1,7 +1,9 @@
+from django.db import transaction
 from django.db.models import Max
 from pydantic import ValidationError
 from rest_framework import generics, serializers
 
+from wiki.locks import advisory_xact_lock
 from wiki.models import WikiSchema
 from wiki.schema.rules import RulesJson
 
@@ -29,8 +31,11 @@ class WikiSchemaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(pydantic_errors(exc)) from exc
 
     def create(self, validated_data):
-        validated_data["revision"] = next_revision(validated_data["name"])
-        return super().create(validated_data)
+        # 같은 이름을 동시에 만들어도 revision이 겹치지 않도록 이름별로 직렬화한다
+        with transaction.atomic():
+            advisory_xact_lock(f"schema:{validated_data['name']}")
+            validated_data["revision"] = next_revision(validated_data["name"])
+            return super().create(validated_data)
 
 
 class WikiSchemaListView(generics.ListCreateAPIView):

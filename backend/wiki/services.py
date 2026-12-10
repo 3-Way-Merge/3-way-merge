@@ -23,7 +23,7 @@ from wiki.compiler.output import (
 )
 from wiki.compiler.service import check_pages, save_pages
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid, VersionConflict
-from wiki.jobs import find_active_job, start_job
+from wiki.jobs import start_job_once
 from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
 from wiki.sentences import (
     MARKER,
@@ -88,9 +88,7 @@ def save_user_edit(
 
 def start_dreaming() -> Job:
     """Dreaming Job을 시작한다. 대기·실행 중인 Dreaming이 있으면 그 Job을 돌려준다."""
-    return find_active_job(Job.JobType.DREAMING, DREAMING_HASH) or start_job(
-        Job.JobType.DREAMING, DREAMING_HASH, run_dreaming
-    )
+    return start_job_once(Job.JobType.DREAMING, DREAMING_HASH, run_dreaming)
 
 
 def run_dreaming() -> dict:
