@@ -3,8 +3,8 @@ from rest_framework import generics, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from wiki.models import WikiPage, WikiVersion
-from wiki.review.services import rollback
+from wiki.models import Proposal, WikiPage, WikiVersion
+from wiki.review.services import decide_proposal, latest_briefing, rollback
 from wiki.views import WikiPageDetailSerializer
 
 
@@ -34,3 +34,62 @@ class RollbackView(APIView):
         serializer.is_valid(raise_exception=True)
         page = rollback(page_id, serializer.validated_data["version_no"])
         return Response(WikiPageDetailSerializer(page).data)
+
+
+class ProposalSerializer(serializers.ModelSerializer):
+    wiki_page_id = serializers.UUIDField()
+    base_version_id = serializers.UUIDField()
+    wiki_page_title = serializers.CharField(source="wiki_page.title")
+
+    class Meta:
+        model = Proposal
+        fields = [
+            "id",
+            "wiki_page_id",
+            "base_version_id",
+            "reason",
+            "candidate_json",
+            "status",
+            "wiki_page_title",
+        ]
+
+
+class ProposalListView(generics.ListAPIView):
+    """승인 대기 제안. Proposal에 생성 시각이 없어 기준 버전이 최근인 순서로 보인다."""
+
+    serializer_class = ProposalSerializer
+    queryset = (
+        Proposal.objects.filter(status=Proposal.Status.PENDING)
+        .select_related("wiki_page", "base_version")
+        .order_by("-base_version__created_at", "id")
+    )
+
+
+class DecisionRequestSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=["accept", "reject"])
+
+
+class ProposalDecisionView(APIView):
+    def post(self, request, proposal_id):
+        serializer = DecisionRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        proposal, new_version_no = decide_proposal(
+            proposal_id, serializer.validated_data["decision"]
+        )
+        return Response(
+            {
+                "id": str(proposal.id),
+                "status": proposal.status,
+                "wiki_page_id": str(proposal.wiki_page_id),
+                "new_version_no": new_version_no,
+            }
+        )
+
+
+class BriefingView(APIView):
+    def get(self, request):
+        briefing = latest_briefing()
+        finished_at = briefing["finished_at"]
+        if finished_at is not None:
+            briefing["finished_at"] = serializers.DateTimeField().to_representation(finished_at)
+        return Response(briefing)
