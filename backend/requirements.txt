@@ -16,6 +16,7 @@ pydantic>=2.9,<3
 # Collector & Parsing (최수빈)
 httpx>=0.27
 pypdf>=5.0
+beautifulsoup4>=4.12
 
 # Dev / Lint / Test
 pytest>=8.3
