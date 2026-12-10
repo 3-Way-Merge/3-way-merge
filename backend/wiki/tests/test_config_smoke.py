@@ -1,5 +1,7 @@
 import pytest
 
+from wiki.models import WikiSchema
+
 FRONTEND_ORIGIN = "http://localhost:5173"
 
 
@@ -30,3 +32,20 @@ def test_cors_rejects_unlisted_origin(client, settings):
     settings.CORS_ALLOWED_ORIGINS = [FRONTEND_ORIGIN]
     response = client.get("/api/schema/", headers={"Origin": "http://evil.example"})
     assert "Access-Control-Allow-Origin" not in response.headers
+
+
+@pytest.mark.django_db
+def test_pagination_links_use_https_behind_tls_proxy(client, settings):
+    settings.DEV_BYPASS_AUTH = True
+    settings.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    WikiSchema.objects.bulk_create(
+        WikiSchema(name=f"s{i}", mode="preset", revision=1, rules_json={}) for i in range(51)
+    )
+
+    body = client.get("/api/schemas/", headers={"X-Forwarded-Proto": "https"}).json()
+
+    assert body["next"].startswith("https://")
+
+
+def test_proxy_ssl_header_is_off_unless_configured(settings):
+    assert getattr(settings, "SECURE_PROXY_SSL_HEADER", None) is None

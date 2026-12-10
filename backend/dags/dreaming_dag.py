@@ -7,7 +7,7 @@ LangChain을 import하지 않고 `POST /api/internal/dreaming/run/`(`X-Internal-
 from datetime import datetime
 
 from airflow.decorators import dag, task
-from internal_api import run_job
+from internal_api import notify_failure, run_job
 
 
 # UTC 18:00 = KST 03:00. 토픽 수집(KST 02:00)이 끝난 뒤 돈다
@@ -16,7 +16,7 @@ from internal_api import run_job
     schedule="0 18 * * *",
     start_date=datetime(2026, 12, 1),
     catchup=False,
-    default_args={"retries": 1},
+    default_args={"retries": 1, "on_failure_callback": notify_failure},
     tags=["wiki"],
 )
 def wiki_dreaming():

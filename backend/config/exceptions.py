@@ -21,6 +21,14 @@ class ApiError(exceptions.APIException):
         self.raw_detail = detail
 
 
+class ServiceUnavailable(ApiError):
+    """검색 서버·외부 AI API 같은 구성요소 장애 (docs/CONVENTIONS.md §3). 세 앱이 함께 쓴다."""
+
+    status_code = 503
+    default_code = "service_unavailable"
+    default_detail = "검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요."
+
+
 def api_exception_handler(exc, context):
     """모든 에러 응답을 {"error_code", "message", "detail"}로 바꾼다 (docs/CONVENTIONS.md §3)."""
     if isinstance(exc, Http404):

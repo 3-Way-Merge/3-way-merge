@@ -1,17 +1,11 @@
-from django.db import transaction
-from django.db.models import Max
 from pydantic import ValidationError
 from rest_framework import generics, serializers
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from wiki.locks import advisory_xact_lock
 from wiki.models import WikiSchema
 from wiki.schema.rules import RulesJson
-
-
-def next_revision(name: str) -> int:
-    """같은 이름 스키마의 다음 개정 번호. 처음이면 1."""
-    latest = WikiSchema.objects.filter(name=name).aggregate(n=Max("revision"))["n"]
-    return (latest or 0) + 1
+from wiki.schema.services import chat_schema, create_schema
 
 
 def pydantic_errors(exc: ValidationError) -> list[str]:
@@ -31,13 +25,25 @@ class WikiSchemaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(pydantic_errors(exc)) from exc
 
     def create(self, validated_data):
-        # 같은 이름을 동시에 만들어도 revision이 겹치지 않도록 이름별로 직렬화한다
-        with transaction.atomic():
-            advisory_xact_lock(f"schema:{validated_data['name']}")
-            validated_data["revision"] = next_revision(validated_data["name"])
-            return super().create(validated_data)
+        return create_schema(**validated_data)
 
 
 class WikiSchemaListView(generics.ListCreateAPIView):
     queryset = WikiSchema.objects.order_by("created_at", "id")
     serializer_class = WikiSchemaSerializer
+
+
+class SchemaChatRequestSerializer(serializers.Serializer):
+    schema_id = serializers.PrimaryKeyRelatedField(
+        queryset=WikiSchema.objects.all(), required=False, allow_null=True
+    )
+    message = serializers.CharField()
+
+
+class SchemaChatView(APIView):
+    def post(self, request):
+        serializer = SchemaChatRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        base = serializer.validated_data.get("schema_id")
+        schema, reply = chat_schema(base and base.pk, serializer.validated_data["message"])
+        return Response({"schema": WikiSchemaSerializer(schema).data, "reply": reply})

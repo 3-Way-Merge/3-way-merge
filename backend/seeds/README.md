@@ -33,17 +33,42 @@ python manage.py loaddata demo
 ```
 
 - `demo.json`에는 `demo@local` 사용자 1명, 프리셋 스키마 3건(`schemas.json`), **초기 원문 2건**(`01-initial-rag-notes.md`, `02-initial-search-notes.md`)과 그 청크, 그리고 **위키 5건**과 출처 인용만 들어갑니다.
-- 나머지 원문 3건(보강·충돌·노이즈)은 Dreaming 시연 시 수집할 입력이므로 `demo.json`에 포함하지 않습니다.
+- 나머지 원문 3건(보강·충돌·노이즈)은 Dreaming 시연 시 수집할 입력이므로 `demo.json`에 포함하지 않습니다. 수집기 없이 시연·리허설할 때는 `dreaming.json`으로 넣습니다(아래 "시연 리셋 절차").
+
+## 시연 리셋 절차
+
+시연 DB를 처음 상태로 되돌리고 Dreaming 시나리오(보강 자동 반영 · 충돌 제안 · 노이즈 무시)를 다시 보일 때 씁니다. **DB의 모든 데이터를 지우므로 로컬·시연용 DB에서만 실행합니다.**
+
+```bash
+cd backend
+python manage.py migrate
+python manage.py flush --no-input          # 모든 행 삭제 (테이블은 유지)
+python manage.py loaddata demo             # 사용자 · 프리셋 3종 · 초기 원문 2건 · 위키 5건
+python manage.py reindex_wiki              # 위키 5건을 검색 색인에 다시 넣음 (search_rag 구현 병합 후)
+```
+
+1. 위 명령으로 "초기 컴파일이 끝난 상태"가 됩니다. fixture 적재는 재색인을 부르지 않으므로 `reindex_wiki`를 꼭 실행합니다. `search_rag`가 아직 `NotImplementedError`면 이 명령이 그 사실을 알리고 멈춥니다.
+2. 밤사이 수집된 원문을 넣습니다. 수집기(T05~T07)가 있으면 S02 화면에서 원문 03~05를 텍스트로 입력하고, 없으면 아래 fixture로 같은 원문 3건을 넣습니다(수집 시각 2026-12-07T17:00Z = KST 02:00).
+   ```bash
+   python manage.py loaddata dreaming
+   ```
+3. Airflow에서 `wiki_dreaming` DAG를 손으로 실행하거나(로컬은 DAG가 일시정지 상태로 생성되므로 먼저 켭니다), 내부 엔드포인트를 직접 부릅니다.
+   ```bash
+   curl -X POST http://localhost:8000/api/internal/dreaming/run/ -H "X-Internal-Token: $INTERNAL_API_TOKEN"
+   ```
+4. `GET /api/briefing/latest/`의 수치와 제안 목록으로 결과를 확인합니다. `USE_MOCK_LLM=true`의 기계적 Mock은 후보 1위 문서에 원문 첫 문장을 `add`만 하므로, 충돌 제안까지 보이려면 실제 LLM이 필요합니다.
+
+`reindex_wiki`는 저장 직후 재색인이 실패해 검색 색인이 PostgreSQL과 어긋났을 때 복구하는 데에도 씁니다. 실패한 문서가 있으면 문서 slug와 예외 종류만 출력하고 0이 아닌 종료 코드로 끝납니다.
 
 ## Fixture 재생성 방법
 
-원문(`sources/`), 위키(`wiki/`), 메타데이터(`manifest.json`)를 수정한 뒤 `backend/`에서 아래 명령으로 `demo.json`을 다시 생성합니다.
+원문(`sources/`), 위키(`wiki/`), 메타데이터(`manifest.json`)를 수정한 뒤 `backend/`에서 아래 명령으로 `demo.json`과 `dreaming.json`을 다시 생성합니다.
 
 ```bash
 python seeds/build_fixture.py
 ```
 
-출력 경로를 지정하려면 인자로 넘깁니다(`python seeds/build_fixture.py /path/to/out.json`). 같은 입력에 대해 항상 바이트 단위로 동일한 JSON을 출력하며, 인용된 `source_chunk_id`와 `quote_text`가 생성된 청크와 일치하는지 검사합니다.
+`demo.json` 출력 경로를 지정하려면 인자로 넘깁니다(`python seeds/build_fixture.py /path/to/out.json`, `dreaming.json`은 같은 폴더에 씀). 같은 입력에 대해 항상 바이트 단위로 동일한 JSON을 출력하며, 인용된 `source_chunk_id`와 `quote_text`가 생성된 청크와 일치하는지 검사합니다.
 
 ## 프리셋 스키마 (`schemas.json`)
 

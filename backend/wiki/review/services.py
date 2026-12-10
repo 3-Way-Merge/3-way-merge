@@ -1,10 +1,22 @@
-"""F10 서비스: 버전 되돌리기 (Proposal 수락·브리핑은 T18 후속)."""
+"""F10 서비스: 버전 되돌리기, Proposal 수락·거절, 모닝 브리핑."""
+
+from collections import defaultdict
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from wiki.models import WikiCitation, WikiPage, WikiVersion
-from wiki.versions import create_version, relations_of
+from wiki.errors import ProposalNotPending, VersionConflict
+from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiVersion
+from wiki.sentences import (
+    append_sentence,
+    build_sentences,
+    next_marker_no,
+    remove_sentence,
+    replace_sentence,
+)
+from wiki.versions import create_version, current_version, relations_of
+
+STALE_PROPOSAL = "제안의 기준 버전이 최신 위키 버전과 달라 수락할 수 없습니다."
 
 
 def rollback(page_id, version_no: int) -> WikiPage:
@@ -35,3 +47,152 @@ def rollback(page_id, version_no: int) -> WikiPage:
             skip_unchanged=False,
         )
     return page
+
+
+def decide_proposal(proposal_id, decision: str) -> tuple[Proposal, int | None]:
+    """제안을 수락(새 버전 + 재색인)하거나 거절한다. 돌려주는 값은 (제안, 새 버전 번호).
+
+    수락은 문장 단위로 다시 확인한다: 기준 버전이 달라도 대상 문장 `s{n}`의 텍스트가 제안 당시와
+    같으면 수락한다. 그래야 한 문서의 제안 여러 건을 차례로 수락할 수 있다.
+    """
+    with transaction.atomic():
+        proposal = get_object_or_404(Proposal.objects.select_for_update(), pk=proposal_id)
+        page = WikiPage.objects.select_for_update().get(pk=proposal.wiki_page_id)
+        if proposal.status != Proposal.Status.PENDING:
+            raise ProposalNotPending()
+        if decision == "reject":
+            proposal.status = Proposal.Status.REJECTED
+            proposal.save(update_fields=["status"])
+            return proposal, None
+        _accept(proposal, page)
+        proposal.status = Proposal.Status.ACCEPTED
+        proposal.save(update_fields=["status"])
+        return proposal, page.current_version_no
+
+
+def _accept(proposal: Proposal, page: WikiPage) -> None:
+    current = current_version(page)
+    candidate = proposal.candidate_json
+    texts = {s["sentence_id"]: s["text"] for s in current.sentences_json}
+    op = candidate.get("op", "replace")
+    sid = candidate.get("sentence_id")
+    if op != "add":
+        # op 키가 없는 이전 형식은 기존 문장 텍스트로 대상을 찾는다
+        sid = sid or next((k for k, v in texts.items() if v == candidate["before_text"]), None)
+        # 공백까지 그대로 비교한다. 인라인 코드의 공백만 바꾼 직접 편집도 다른 문장이다
+        if sid not in texts or texts[sid] != candidate["before_text"]:
+            raise VersionConflict(STALE_PROPOSAL)
+    citations = [
+        (c.sentence_id, str(c.source_chunk_id), c.quote_text)
+        for c in WikiCitation.objects.filter(wiki_version=current)
+        if c.sentence_id != sid
+    ]
+    if op == "add":
+        n = next_marker_no(current.body_md, texts)
+        sid = f"s{n}"
+        body = append_sentence(
+            current.body_md, candidate.get("section_title"), candidate["after_text"], n
+        )
+    elif op == "replace":
+        body = replace_sentence(current.body_md, int(sid[1:]), candidate["after_text"])
+    else:
+        body = remove_sentence(current.body_md, int(sid[1:]))
+    if op != "delete":
+        citations += [(sid, c["source_chunk_id"], c["quote_text"]) for c in candidate["citations"]]
+    old = {s["sentence_id"]: s for s in current.sentences_json}
+    # 제안으로 바뀐 문장은 LLM 문장이라 user_edited=false, 나머지는 이전 값을 지킨다
+    sentences = [
+        {
+            **s,
+            "user_edited": s["sentence_id"] != sid
+            and old[s["sentence_id"]].get("user_edited", False),
+        }
+        for s in build_sentences(body)
+        # delete 뒤에도 같은 번호의 중복 마커가 남아 있으면 그 번호는 되살리지 않는다
+        if (s["sentence_id"] in old or s["sentence_id"] == sid)
+        and not (op == "delete" and s["sentence_id"] == sid)
+    ]
+    create_version(
+        page,
+        schema_id=current.schema_id,
+        body_md=body,
+        sentences=sentences,
+        citations=citations,
+        relations=relations_of(current),
+        metadata=current.metadata_json,
+        change_summary=candidate.get("change_summary") or f"제안 수락: {proposal.reason}",
+        author_type=WikiVersion.AuthorType.PROPOSAL_ACCEPT,
+    )
+
+
+def latest_briefing() -> dict:
+    """가장 최근에 성공한 Dreaming의 요약. 이력이 없으면 값이 빈 카드를 돌려준다."""
+    job = (
+        Job.objects.filter(job_type=Job.JobType.DREAMING, status=Job.Status.SUCCEEDED)
+        .order_by("-finished_at")
+        .first()
+    )
+    pending = Proposal.objects.filter(status=Proposal.Status.PENDING).count()
+    if job is None:
+        return {
+            "job_id": None,
+            "finished_at": None,
+            "result_summary": None,
+            "updated_pages": [],
+            "pending_proposal_count": pending,
+        }
+    summary = job.result_summary or {}
+    versions = WikiVersion.objects.filter(id__in=summary.get("wiki_version_ids", []))
+    return {
+        "job_id": str(job.id),
+        "finished_at": job.finished_at,
+        "result_summary": {
+            key: summary.get(key, 0)
+            for key in ("sources_read", "pages_updated", "proposals_created")
+        },
+        "updated_pages": [
+            {
+                "wiki_page_id": str(v.wiki_page_id),
+                "title": v.wiki_page.title,
+                "change_summary": v.change_summary,
+            }
+            for v in versions.select_related("wiki_page").order_by("wiki_page__title")
+        ],
+        "pending_proposal_count": pending,
+    }
+
+
+def timeline_sources(page: WikiPage) -> dict:
+    """버전마다 직전 버전에 없던 인용 원문 버전 목록 ({wiki_version_id: [...]}, FR-16).
+
+    같은 문서라도 새 원문 버전(v2)을 인용하면 새 근거로 본다. 수집 날짜순으로 담는다.
+    """
+    rows = (
+        WikiCitation.objects.filter(wiki_version__wiki_page=page)
+        .values_list(
+            "wiki_version_id",
+            "wiki_version__version_no",
+            "source_chunk__source_version_id",
+            "source_chunk__source_version__created_at",
+            "source_chunk__source_version__document_id",
+            "source_chunk__source_version__document__title",
+            "source_chunk__source_version__document__original_url",
+        )
+        .distinct()
+    )
+    version_ids, cited = {}, defaultdict(dict)
+    for version_id, no, source_id, collected_at, document_id, title, url in rows:
+        version_ids[no] = version_id
+        cited[no][source_id] = {
+            "document_id": str(document_id),
+            "title": title,
+            "original_url": url,
+            "collected_at": collected_at,
+        }
+    return {
+        version_ids[no]: sorted(
+            (item for sid, item in sources.items() if sid not in cited.get(no - 1, {})),
+            key=lambda item: item["collected_at"],
+        )
+        for no, sources in cited.items()
+    }

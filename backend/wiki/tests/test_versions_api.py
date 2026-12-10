@@ -97,3 +97,14 @@ def test_rollback_to_identical_content_still_records_rollback_version(
     assert data["current_version_no"] == 2 and data["user_edited"] is False
     assert data["version"]["author_type"] == "rollback" and data["version"]["body_md"] == v1_body
     assert reindex_calls == [RAG_ID]
+
+
+def test_timeline_lists_only_newly_cited_sources_per_version(api):
+    _edit(api, 1, "덕분에 LLM이")
+
+    results = api.get(f"/api/wiki/pages/{RAG_ID}/versions/").json()["results"]
+
+    sources = {v["version_no"]: v["sources"] for v in results}
+    assert [s["title"] for s in sources[1]] == ["RAG 스터디 노트"]
+    assert set(sources[1][0]) == {"document_id", "title", "original_url", "collected_at"}
+    assert sources[2] == []
