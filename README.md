@@ -120,7 +120,7 @@ Notion 필기와 관심 토픽 문서(뉴스·RSS·arXiv)를 모아 문장마다
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 0:00 | S01 | 로그인한다(Google, 지연 시 데모 계정) | S03로 들어가고, 이후 보호 API가 `401`을 내지 않는다 | `POST /api/auth/google/` | Django 사용자 테이블(12개 테이블 밖) |
 | 2 | 0:10 | S02 | 원문 01·02를 등록하고 목록을 확인한다. 프리셋 `개념 위키`를 고르고 컴파일한다 | 원문 목록 2건. 진행 상태가 `queued → running → succeeded`로 바뀌고, 끝나면 S03로 자동 진입한다. 좌측 목록에 개념 문서가 보인다(시드 위키와 같은 5건을 기대 [가정]) | `POST /api/sources/notion/` ×2(`202`), `GET /api/sources/`, `GET /api/schemas/`, `POST /api/wiki/compile/`(`202` + `job_id`), `GET /api/jobs/{job_id}/`(2~3초 폴링) | `source_document`·`source_version`·`source_chunk`, `job`(`collect`, `compile`) → `wiki_page`·`wiki_version`·`wiki_citation`·`wiki_relation` / 수집 Job, 컴파일 Job, 재색인 |
-| 3 | 0:40 | S03 | `하이브리드 검색` 문서를 열고 문장 끝 `[1]`을 누른다. 이어서 본문의 `BM25` 링크를 누른다 | 팝오버에 원문 2~3줄(`body_text`), 원문 제목, 수집일(`document.collected_at` = 원문 문서를 처음 수집한 시각, KST 표시), `original_url`이 보인다. 링크를 누르면 `bm25` 문서로 이동한다 | `GET /api/wiki/pages/`, `GET /api/wiki/pages/{page_id}/`, `GET /api/chunks/{chunk_id}/` | 읽기만 한다 |
+| 3 | 0:40 | S03 | `하이브리드 검색` 문서를 열고 문장 끝 `[1]`을 누른다. 이어서 본문의 `BM25` 링크를 누른다 | 팝오버에 원문 2~3줄(`body_text`), 원문 제목, 수집일, `original_url`이 보인다. 수집일은 인용한 원문 버전의 수집 시각(`version_collected_at`, KST 표시)이다. 원문을 다시 수집해 v2를 인용했다면 v2의 날짜가 보이고 문서 최초 수집일(`document.collected_at`)은 함께 적는다. 링크를 누르면 `bm25` 문서로 이동한다 | `GET /api/wiki/pages/`, `GET /api/wiki/pages/{page_id}/`, `GET /api/chunks/{chunk_id}/` | 읽기만 한다 |
 | 4 | 1:00 | S02 | 원문 03·04·05를 텍스트로 입력한다. "어젯밤 배치"로 `wiki_dreaming`을 실행한다 | 원문 목록 5건, Dreaming Job이 `succeeded`가 된다 | `POST /api/sources/upload/` ×3(`202`), (Airflow가 호출) `POST /api/internal/dreaming/run/`, `GET /api/jobs/{job_id}/` | `source_*`, `job`(`dreaming`) / Dreaming DAG(`wiki_dreaming`), Dreaming Job(`dreaming`) |
 | 5 | 1:15 | S04 | S03 상단의 브리핑 카드를 본다 | 읽은 원문 3(노이즈 포함), 자동 보강 1(`하이브리드 검색`에 RRF 문장 추가), 새 제안 1(`청킹`, 승인 대기 배지도 1) [가정] | `GET /api/briefing/latest/` | `job.result_summary`(`sources_read`, `pages_updated`, `proposals_created`) |
 | 6 | 1:30 | S05 | `청킹` 제안을 열어 3단 비교를 보고 수락한다 | 기존 "500토큰" 문장, 변경안 "200토큰", 근거 원문 04 발췌가 나란히 보인다. 수락하면 새 버전이 생기고 승인 대기 배지가 1에서 0이 된다 | `GET /api/proposals/`, `POST /api/proposals/{proposal_id}/decision/` | `proposal.status=accepted`, `wiki_version`(`author_type=proposal_accept`) / 재색인 |
@@ -134,8 +134,11 @@ Notion 필기와 관심 토픽 문서(뉴스·RSS·arXiv)를 모아 문장마다
   - 옛 `base_version_no`로 저장해 `409 VERSION_CONFLICT`를 확인한다.
   - 같은 원문을 다시 넣어 `409 DUPLICATE_SOURCE`를 확인한다.
   - 10문항 검색 평가 비교표를 보여 준다.
-- **날짜 두 가지**: 3행 팝오버의 수집일은 원문 문서의 최초 수집 시각이고, 10행 타임라인의 수집일은 인용한 원문 버전의 생성 시각입니다. 원문 v2를 인용하면 두 날짜가 다릅니다 [확인: `docs/SPEC.md` §7.2, `docs/DB_SPEC.md` §2]. 맞출지는 최수빈·김혜현이 정합니다 [미확인] (→ 3절(3.3)).
+- **수집일**: 3행 팝오버와 10행 타임라인의 수집일은 모두 인용한 원문 버전의 수집 시각입니다(`version_collected_at`, `sources[].collected_at`). 원문을 다시 수집해 v2를 인용하면 v2의 날짜가 보입니다. 청크 API의 `version_collected_at`은 이 PR에서 계약 예시에 추가 제안했습니다 [가정: T07 구현, 최수빈·김혜현 검토] (→ 3절(3.3)).
 - **시간 위험**: 컴파일과 Dreaming의 LLM 응답 시간을 아직 재지 않아 3분 안에 끝나는지 모릅니다 [미확인]. 목표치(원문 2건 컴파일 2분 이내, 챗봇 p95 10초)는 2절(2.3)의 [가정]을 따르고, T27 리허설에서 잽니다.
+  - 표의 시각 배분(2행 컴파일 30초)은 실제 LLM 기준이 아닙니다. 녹화 재생(`USE_MOCK_LLM=true`, 실제 LLM 출력 녹화를 재생, PR #19) 기준입니다 [가정].
+  - 실제 LLM으로 시연하면 컴파일 목표가 2분이라 3분 안에 들지 않으므로, 2행은 컴파일을 시작해 진행 상태만 보이고 미리 컴파일해 둔 결과로 넘어갑니다 [가정].
+  - 3분은 리허설에서 확인할 목표입니다.
 
 ### 1.6 타당성 검토 결과
 
@@ -253,7 +256,7 @@ AI API 호출 (모델은 `.env.example` 기준 `LLM_PROVIDER=openai`, `LLM_MODEL
 6. `news` 채널을 빼고 FR-04를 `rss`(GeekNews)+`arxiv`로 운영할지(DR19, Plan B와 별개인 범위 변경), GeekNews 재사용 허락, `topic_collect` 6시간 간격 여부, RSS 피드 URL 저장 위치 — 3인(최수빈 주관, DAG 주기는 홍석진) — S08 선택지, `topic.channel`·`api_examples.json`, 1.3 문제 정의 문장, T22 범위, GeekNews 약 2/3 누락
 7. Notion 수집 계약: 증분 수집(T19)을 실행하는 주체(DAG·내부 엔드포인트)와 토큰 저장 위치, `last_edited_time` 저장 키, Notion `external_id` 하이픈 규칙과 `pdf`·`text`의 `external_id`, `content_hash` 정규화 순서 — 최수빈 — FR-02 체크포인트 #4, `docs/DB_SPEC.md` 선행 수정, 중복 판정과 시드 해시 불일치
 8. 김혜현 파트 계약: 에디터를 마크다운 소스 모드로 저장할지(DR3), RAG 임계값의 값·환경변수와 `retrieval_mode` 기본값, 10문항 Hit@3 판정 방법·기록 위치 — 김혜현 — `[n]` 마커·`[[slug]]` 보존(M6), FR-19 근거 부족 응답, FR-20 비교표
-9. API 명세 후보 일괄(5.7): `collected_at` 뜻 통일(5번 응답에 원문 버전 시각을 넣을지, FR-10 '정확한 날짜'), 503 장애 응답, 기본 오류 문구 한국어화(`LANGUAGE_CODE`), 제안 수락 409 문구, 대화형 스키마 200/202, 버려진 Job 폴링 상한, 토픽 중복·`result_summary` 형식 — 홍석진(`config/`·`wiki/`)·최수빈·김혜현, 예시는 공동 — 2.7 화면 문구, S03·S05·S09 날짜, 12/16 통합
+9. API 명세 후보 일괄(5.7): 청크 API `version_collected_at` 추가 제안 검토(최수빈 T07 구현·김혜현 팝오버, 이 PR에서 계약 예시에 추가), 503 장애 응답은 PR #21로 정함(챗봇 24번에 같은 클래스 적용은 김혜현), 기본 오류 문구 한국어화(`LANGUAGE_CODE`), 제안 수락 409 문구, 대화형 스키마 200/202, 버려진 Job 폴링 상한, 토픽 중복·`result_summary` 형식 — 홍석진(`config/`·`wiki/`)·최수빈·김혜현, 예시는 공동 — 2.7 화면 문구, S03·S05·S09 날짜, 12/16 통합
 10. 운영 준비: DB 백업 주기·보관 기간과 `LOCAL_MEDIA_ROOT` 포함 여부, 배치 실패 알림 수단(T26), 동결 뒤 서버 DAG 계속 운영과 시연 토픽 키워드, 운영 compose의 Nori ES 이미지와 8GB 메모리 실측(T20) — 3인(T20은 최수빈) — IT08·IT09, 실패한 밤의 가시성, 타임라인·브리핑 누적 데이터
 
 ---

@@ -152,11 +152,11 @@
 | (2) 본문 | `version.body_md`, `version.author_type`, `version.change_summary` | 같은 응답 → `wiki_version` | 컴파일 Job, Dreaming Job, 제안 수락, 직접 편집, 롤백 |
 | (2) 내부 링크 | `body_md`의 `[[slug\|표시제목]]`. 목록 응답에서 `slug`로 `id`를 찾아 이동한다 | `GET /api/wiki/pages/` → `wiki_page.slug` | 컴파일 Job의 내부 링크 자동 연결(FR-08) |
 | (2) 편집 저장 | 요청: `base_version_no`(지금의 `current_version_no`), `body_md`, `change_summary`<br>응답: 새 `version`. 본문이 직전 버전과 같으면 새 버전을 만들지 않고 현재 상태를 돌려준다 | `PUT /api/wiki/pages/{page_id}/` → `wiki_version`(`author_type` `user`), `wiki_page.user_edited = true` | 직접 편집. 커밋 직후 재색인(`reindex_wiki_page`)하며, 재색인이 실패해도 저장은 `200`이다(→ 6절 DR9) |
-| (3) 출처 | 상세 응답: `version.sentences[]`(`s{n}`)의 `citations[].quote_text`, `original_url`<br>원문 구간: `body_text`, `document.title`, `document.collected_at` | 상세 응답과 `GET /api/chunks/{chunk_id}/` → `wiki_citation`, `source_chunk`, `source_document` | 수집 Job(원문 구간), 컴파일·Dreaming의 출처 검증 |
+| (3) 출처 | 상세 응답: `version.sentences[]`(`s{n}`)의 `citations[].quote_text`, `original_url`<br>원문 구간: `body_text`, `document.title`, `version_collected_at`(다시 수집한 원문이면 `document.collected_at`도) | 상세 응답과 `GET /api/chunks/{chunk_id}/` → `wiki_citation`, `source_chunk`, `source_document` | 수집 Job(원문 구간), 컴파일·Dreaming의 출처 검증 |
 | (4) 챗봇 | 요청: `question`, `retrieval_mode`<br>응답: `answer`, `citations[].wiki_page_id`, `section_title`, `quote_text`, `original_url`, `latency_ms` | `POST /api/chat/` → `search_wiki` → ES `wiki_sections`. 질문 기록은 `chat_log`, 이력은 `GET /api/chat/logs/` | RAG 질의(요청할 때) |
 
 - **출처 열기**: `[n]`을 누르면 상세 응답의 `sentences`에서 `s{n}`을 찾는다 [확인: `docs/SPEC.md` §8.1] (→ 6절 DR3). `sentences`에 없는 번호는 눌리지 않는 글자로 둔다 [가정].
-- **출처 날짜**: (3)의 날짜는 `GET /api/chunks/{chunk_id}/`의 `document.collected_at`(문서 최초 수집 시각)이다. 그래서 원문 v2의 청크를 인용해도 최초 수집 날짜가 나온다 [확인: `api_examples.json`] (→ 3절(3.3)).
+- **출처 날짜**: (3)의 날짜는 `GET /api/chunks/{chunk_id}/`의 `version_collected_at`(인용한 원문 버전의 수집 시각)이다. 원문 v2의 청크를 인용하면 v2를 수집한 날짜가 나오고, 문서 최초 수집일(`document.collected_at`)은 옆에 작게 적는다 [가정: 계약 예시에 추가 제안, T07] (→ 3절(3.3)).
 - **챗봇 출처 이동**: 챗봇의 출처를 누르면 `wiki_page_id` 문서를 열고 `section_title` 소제목으로 스크롤한다 [확인: `docs/SPEC.md` §3 #16].
 - **편집기 저장 형식**: 편집기는 마크다운 원문을 그대로 저장해야 한다. `[`를 `\[`로 바꾸는 직렬화기를 거치면 `[n]` 마커와 `[[slug]]` 링크가 사라진다 [확인: `docs/SPEC.md` §8.1] (→ 6절 DR3).
 - **검색창 없음**: 위키 검색용 REST API가 없다(`search_wiki`는 내부 함수다). 그래서 검색 결과는 챗봇의 `citations`로만 보인다 [확인].
@@ -226,7 +226,7 @@
 | (2) 제안 머리 | `reason`, `candidate_json.op`, `sentence_id`, `section_title`, `change_summary` | 같은 응답 → `proposal.candidate_json` | Dreaming Job |
 | (3) 기존 문장 | `candidate_json.before_text` | 같은 응답 → `proposal.candidate_json`(기준 버전 `base_version_id`의 문장) | Dreaming Job |
 | (4) 변경안 | `candidate_json.after_text` | 같은 응답 → `proposal.candidate_json` | Dreaming Job(LLM 출력 중 인용 검증을 통과한 것) |
-| (5) 근거 원문 | `candidate_json.citations[].quote_text`<br>원문 정보: `document.title`, `document.original_url`, `document.collected_at` | 같은 응답과 `GET /api/chunks/{chunk_id}/`(값은 `citations[].source_chunk_id`) → `source_chunk`, `source_document` | 수집 Job, 토픽 수집 DAG |
+| (5) 근거 원문 | `candidate_json.citations[].quote_text`<br>원문 정보: `document.title`, `document.original_url`, `version_collected_at` | 같은 응답과 `GET /api/chunks/{chunk_id}/`(값은 `citations[].source_chunk_id`) → `source_chunk`, `source_document` | 수집 Job, 토픽 수집 DAG |
 | (6) 결정 | 요청: `decision`(`accept`·`reject`)<br>응답: `status`, `new_version_no` | `POST /api/proposals/{proposal_id}/decision/` → `proposal.status`. 수락하면 새 `wiki_version`(`author_type` `proposal_accept`)이 생긴다 | 제안 수락 → 재색인 |
 
 - **근거 원문 정보**: `candidate_json.citations`에는 `original_url`이 없다. 원문 제목·링크·날짜는 `GET /api/chunks/{chunk_id}/`의 `document`로 채운다 [확인].
@@ -327,7 +327,7 @@
 
 - **새 근거의 범위**: `sources`에는 그 버전에서 **새로** 인용된 원문 버전만 날짜순으로 들어 있다. 직전 버전에도 있던 원문은 빠진다 [확인: `docs/SPEC.md` §7.2] (→ 6절 DR16). 그래서 항목마다 "이 버전을 바꾼 새 근거"를 보여 준다.
 - **엔드포인트**: S06과 같은 엔드포인트를 쓰고 새 엔드포인트는 없다(→ 6절 DR16). 날짜 범위 필터는 이번 범위에 넣지 않았다 [확인: PR #14 설명의 "하지 않은 것"].
-- **수집 날짜**: `collected_at`은 인용한 원문 **버전**이 생긴 시각(`source_version.created_at`)이다. 그래서 같은 문서라도 v2를 인용하면 v2를 수집한 날짜가 나온다 [확인]. S03 출처 패널과 S05 근거 원문의 `document.collected_at`(최초 수집 시각)과는 뜻이 다르다(→ 3절(3.3)).
+- **수집 날짜**: `collected_at`은 인용한 원문 **버전**이 생긴 시각(`source_version.created_at`)이다. 같은 문서라도 v2를 인용하면 v2를 수집한 날짜가 나오며, S03 출처 패널·S05 근거 원문의 `version_collected_at`과 같은 뜻이다(→ 3절(3.3)).
 - **많은 버전**: 목록은 50건씩 나뉜다(`PAGE_SIZE` 50) [확인: `backend/config/settings.py`]. 50건을 넘으면 `next`로 이어서 불러온다 [가정].
 
 ```text

@@ -267,7 +267,7 @@ flowchart TD
 | S03 중 | 버전 번호·작성 주체·변경 요약 | 원본 | `version.version_no`, `author_type`, `change_summary` | `wiki_version` | 버전을 만드는 모든 작업 |
 | S03 중 | 문장별 직접 편집 표시 | 원본 | `version.sentences[].user_edited` | `wiki_version.sentences_json` | 저장 요청 |
 | S03 우 | 출처 팝오버: 인용문·원본 링크 | 원본 | `version.sentences[].citations[].quote_text`, `original_url` | `wiki_citation`, `source_document.original_url` | 컴파일 Job (검증을 통과한 인용) |
-| S03 우 | 출처 팝오버: 원문 2~3줄·문서 제목·문서 최초 수집 시각 | 원본 | `GET /api/chunks/{chunk_id}/` → `body_text`, `document.title`, `document.collected_at` | `source_chunk`, `source_document` | 수집 Job |
+| S03 우 | 출처 팝오버: 원문 2~3줄·문서 제목·수집일(인용한 원문 버전) | 원본 | `GET /api/chunks/{chunk_id}/` → `body_text`, `document.title`, `version_collected_at`(다시 수집한 원문이면 `document.collected_at`도) | `source_chunk`, `source_document` | 수집 Job |
 | S03 우 | 챗봇 답변 | AI | `POST /api/chat/` → `answer` | `chat_log.answer` | RAG 질의 |
 | S03 우 | 챗봇 출처 (섹션 제목·인용문·원본 링크) | 검색 | `citations[].section_title`, `quote_text`, `original_url`, `wiki_page_id`, `version_id` | ES `wiki_sections` → `chat_log.citations_json` | RAG 질의 (`search_wiki`) |
 | S03 우 | 검색 방식·응답 시간 | 원본 | `retrieval_mode`, `latency_ms` | `chat_log` | RAG 질의 |
@@ -279,7 +279,7 @@ flowchart TD
 | S05 | 문서 제목·제안 사유 | 원본 | `GET /api/proposals/` → `wiki_page_title`, `reason` | `wiki_page.title`, `proposal.reason` | Dreaming Job |
 | S05 | 기존 문장 | 원본 | `candidate_json.before_text` | `proposal.candidate_json` | Dreaming Job (기준 버전 문장 복사) |
 | S05 | 변경안·변경 요약·변경 종류 | AI | `candidate_json.after_text`, `change_summary`, `op` | `proposal.candidate_json` | Dreaming Job |
-| S05 | 근거 원문 인용 (+제목·링크·문서 최초 수집 시각) | 원본 | `candidate_json.citations[].quote_text` (+`GET /api/chunks/{chunk_id}/`의 `document.*`) | `proposal.candidate_json`, `source_chunk`, `source_document` | Dreaming Job (검증을 통과한 인용) |
+| S05 | 근거 원문 인용 (+제목·링크·수집일) | 원본 | `candidate_json.citations[].quote_text` (+`GET /api/chunks/{chunk_id}/`의 `document.*`) | `proposal.candidate_json`, `source_chunk`, `source_document` | Dreaming Job (검증을 통과한 인용) |
 | S05 | 결정 결과·새 버전 번호 | 원본 | `POST /api/proposals/{proposal_id}/decision/` → `status`, `new_version_no` | `proposal.status`, `wiki_version` | 결정 요청 → 재색인 |
 | S06 | 버전 번호·날짜·작성 주체·변경 요약 | 원본 | `GET /api/wiki/pages/{page_id}/versions/` → `version_no`, `created_at`, `author_type`, `change_summary` | `wiki_version` | 버전을 만드는 모든 작업 |
 | S06 | 두 버전 Diff | 원본 | 두 버전의 `body_md` (화면에서 `diff2html`로 계산) | `wiki_version.body_md` | 없음 |
@@ -294,7 +294,7 @@ flowchart TD
 | S09 | 날짜별 변화 (버전·날짜·변경 요약·작성 주체) | 원본 | `GET /api/wiki/pages/{page_id}/versions/` → `version_no`, `created_at`, `change_summary`, `author_type` | `wiki_version` | 버전을 만드는 모든 작업 |
 | S09 | 그 버전에서 새로 인용한 근거 원문 (제목·원문 버전 수집 시각·링크) | 집계 | `results[].sources[]` → `title`, `collected_at`, `original_url` | `wiki_citation` → `source_chunk` → `source_version.created_at`, `source_document` (직전 버전과의 차이, DR16) | 조회 시 계산 |
 
-- **같은 이름, 다른 날짜**: S03 팝오버·S05 근거의 `document.collected_at`은 원문 문서를 **처음** 수집한 시각이라, v2 청크를 인용해도 v1 날짜가 나옵니다. S09의 `sources[].collected_at`은 인용한 원문 **버전**이 생긴 시각(`source_version.created_at`)입니다 [확인: `docs/SPEC.md` §7.2, `docs/contracts/api_examples.json`]. FR-10 검수 기준의 "정확한 날짜"(수집 당시)와 맞추려면 청크 응답에 버전 시각을 더해야 할 수 있어, 최수빈·김혜현이 정합니다 [미확인] (→ 3절(3.3)).
+- **수집일**: S03 팝오버·S05 근거·S09 타임라인의 "수집일"은 모두 인용한 원문 버전의 수집 시각입니다(5번 `version_collected_at`, 18번 `sources[].collected_at`). 문서 최초 수집 시각(`document.collected_at`)은 원문을 다시 수집한 경우에만 함께 보입니다(→ 3절(3.3), 5절(5.2)).
 
 ## 2.7 로딩·결과 없음·오류 안내
 

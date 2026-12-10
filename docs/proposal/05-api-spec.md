@@ -55,8 +55,8 @@
 | 409 | `DUPLICATE_SOURCE` | 같은 원문을 다시 등록. `detail.document_id`에 기존 문서가 담긴다 | `이미 동일한 내용의 원문이 수집되어 있습니다.` |
 | 422 | `CITATION_VERIFICATION_FAILED` | HTTP 응답으로는 나오지 않는다. 컴파일에서 검증을 통과한 문서가 0건일 때와 Dreaming에서 원문이 검증에 실패할 때 쓴다. Job `error_message`와 13번 `failed_pages[].error_code`로만 보인다 | `인용문이 원문 구간과 일치하지 않아 위키 반영을 중단했습니다.` |
 | 502 | `LLM_OUTPUT_INVALID` | LLM 응답을 쓸 수 없음. 구조 오류, 응답 거부, 출력 잘림이 모두 여기로 온다 [확인: `backend/wiki/llm.py`]. 12번은 502로 응답하고, 컴파일·Dreaming에서는 Job 실패 사유나 문서별 실패 코드로 남는다 | `LLM 응답을 해석하지 못했습니다.` |
-| 500 | `INTERNAL_ERROR` | 처리하지 못한 예외. AI API의 네트워크·인증·호출 한도 오류도 지금은 여기로 온다. 예외 문구는 로그에만 남긴다. Job에서는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`로 기록하고, 버려진 Job을 정리할 때도 같은 문구를 쓴다 | `서버 오류가 발생했습니다.` |
-| 503 | 미정 | 검색 서버(ES)나 외부 AI API 장애. 명세에 없어서 지금은 동기 API가 500, Job이 `failed`가 된다. 명세 반영이 필요하다 [가정] (→ 5.7) | 미정 |
+| 500 | `INTERNAL_ERROR` | 처리하지 못한 예외(예: AI API 인증 오류). 연결 실패·시간 초과·호출 한도·공급자 서버 오류는 503으로 간다(PR #21). 예외 문구는 로그에만 남긴다. Job에서는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`로 기록하고, 버려진 Job을 정리할 때도 같은 문구를 쓴다 | `서버 오류가 발생했습니다.` |
+| 503 | `SERVICE_UNAVAILABLE` | 검색 서버(ES)나 외부 AI API에 닿지 못하거나(연결 실패·시간 초과) 그쪽이 받지 못할 때(호출 한도·서버 오류·과부하). **동기 API**: 12번(대화형 스키마)은 503으로 응답하고 [확인: PR #21], 24번(챗봇)도 같은 클래스 `config.exceptions.ServiceUnavailable`로 503을 낸다 [가정: 김혜현 구현]. **비동기 Job**: 이미 202를 돌려준 컴파일·Dreaming은 `failed`가 되고 `error_message`에 `SERVICE_UNAVAILABLE: …`을 남긴다(Dreaming은 그 원문만 실패하고 다음 실행에서 다시 고름) [확인: PR #21]. 저장 직후 재색인처럼 응답과 분리된 호출의 장애는 503으로 바꾸지 않고 로그만 남긴다 [확인]. 규칙의 기준은 `docs/CONVENTIONS.md` §3 | `검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.` |
 
 ## 5.3 API 목록 ① 요청과 응답 (25개)
 
@@ -66,7 +66,7 @@
 | 2 | `POST /api/sources/notion/` | S02 | `notion_token`, `page_url` | 202, `job_type=collect` | 미구현(T05) |
 | 3 | `POST /api/sources/upload/` | S02 | `source_type`(url·text·pdf), `title`, 그리고 `url`·`text`·`file` 중 하나(pdf는 `multipart/form-data`) | 202, `job_type=collect` | 미구현(T05·T06) |
 | 4 | `GET /api/sources/` | S02, S08 | `page` | 목록: `id`, `topic_id`, `source_type`, `external_id`, `title`, `original_url`, `collected_at`, `latest_version_no` | 미구현(T07) |
-| 5 | `GET /api/chunks/{chunk_id}/` | S03, S05 | 경로 `chunk_id` | `id`, `source_version_id`, `locator`, `body_text`, `ordinal`, `document{id, title, source_type, original_url, collected_at}`. 이 `collected_at`은 문서를 처음 수집한 시각이다 | 미구현(T07) |
+| 5 | `GET /api/chunks/{chunk_id}/` | S03, S05 | 경로 `chunk_id` | `id`, `source_version_id`, `version_collected_at`, `locator`, `body_text`, `ordinal`, `document{id, title, source_type, original_url, collected_at}`. `version_collected_at`은 이 청크가 속한 원문 버전의 수집 시각(`source_version.created_at`, 팝오버의 "수집 당시 날짜"), `document.collected_at`은 문서를 처음 수집한 시각이다 | 미구현(T07). `version_collected_at`은 이 PR에서 계약에 추가 제안 |
 | 6 | `GET /api/topics/` | S08 | `page` | 목록: `id`, `keyword`, `channel`, `exclude_rules`, `is_active`, `created_at` | 미구현(T22) |
 | 7 | `POST /api/topics/` | S08 | `keyword`, `channel`, `exclude_rules`(선택). `channel`은 계약상 news·rss·arxiv이지만, `news`는 쓸 수 있는 소스가 없어 팀 결정 전까지 미지원이다 [미확인: → 6절(DR19)] | 201, 6번 항목 1건 | 미구현(T22) |
 | 8 | `DELETE /api/topics/{topic_id}/` | S08 | 경로 `topic_id` | 204, 본문 없음 | 미구현(T22) |
@@ -88,7 +88,7 @@
 | 24 | `POST /api/chat/` | S03 우 챗봇 | `question`, `retrieval_mode`(keyword·vector·hybrid) | `chat_log_id`, `answer`, `citations[{wiki_page_id, version_id, section_title, source_chunk_id, quote_text, original_url}]`, `retrieval_mode`, `latency_ms` | 미구현(T17) |
 | 25 | `GET /api/chat/logs/` | S03 우 챗봇 | `page` | 목록: `id`, `question`, `answer`, `citations_json`, `retrieval_mode`, `latency_ms`, `created_at` | 미구현(T17) |
 
-- 같은 키 `collected_at`이 5번과 18번에서 뜻이 다르다. 5번(S03 팝오버·S05 근거)은 문서 최초 수집 시각, 18번(S09 타임라인)은 인용한 원문 버전의 수집 시각이다. 날짜 기준은 3절(3.3)에 있고, FR-10 "수집 당시 날짜"와의 충돌은 5.7에 올렸다.
+- 날짜 키: 5번의 `document.collected_at`은 문서 최초 수집 시각, 5번의 `version_collected_at`과 18번 `sources[].collected_at`은 인용한 원문 버전의 수집 시각이다. FR-10 "수집 당시 날짜"는 `version_collected_at`으로 확인한다. 날짜 기준은 3절(3.3)에 있다.
 - `api_examples.json`의 6번 예시에는 `channel: "news"` 행이 그대로 있다. 7번 예시는 `rss`다.
 
 ## 5.4 API 목록 ② 데이터, 최신성, 결과 없음, 오류
@@ -148,7 +148,7 @@
 | S09 | 문서 타임라인 | 15번 → 18번 | 날짜는 `sources[].collected_at`(원문 버전 수집 시각)이다 |
 
 **응답에 없는 표시 값과 처리 방법** [확인: 응답 필드와 DB 컬럼 대조]
-- **S03·S05 출처 날짜**: 5번에는 문서 최초 수집 시각(`document.collected_at`)만 있다. 원문 v2의 청크이면 FR-10의 "수집 당시 날짜"와 다르다(→ 5.7).
+- **S03·S05 출처 날짜**: 팝오버는 인용한 원문 버전의 수집일(`version_collected_at`)을 "수집일"로 보이고, 원문을 다시 수집한 경우에만 문서 최초 수집일(`document.collected_at`)을 함께 보인다. 월요일에 처음 수집한 문서를 수요일에 다시 수집해 v2를 인용했다면 수집일은 수요일이다. `version_collected_at`은 이 PR에서 계약 예시에 추가했다 [가정: T07 구현, 최수빈 검토].
 - **S03 좌측 목록**: 15번에 `category`가 없어 분류별로 묶지 못한다. MVP는 제목순 목록으로 둔다.
 - **S03 내부 링크**: slug로 문서를 찾는 API가 없다. 문서가 50건을 넘으면 링크 하나를 열려고 15번을 여러 페이지 불러야 한다.
 - **문서 간 관계(`wiki_relation`)**: 조회 API가 없다. 화면에 보이지 않으며 O04(Could)에서 다룬다.
@@ -393,6 +393,16 @@ ES나 외부 AI API 장애에 대한 응답은 명세에 없어 예시를 두지
 ```
 404는 ③과 같다(`No WikiPage matches the given query.`).
 
+구성요소 장애(503, 12·24번 같은 동기 API) [확인: PR #21]:
+```json
+{
+  "error_code": "SERVICE_UNAVAILABLE",
+  "message": "검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.",
+  "detail": {}
+}
+```
+이미 `202`를 돌려준 Job은 3번 조회에서 `"status": "failed"`, `"error_message": "SERVICE_UNAVAILABLE: 검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요."`로 보인다.
+
 빈 목록의 공통 형식(4·6·10·15·20·25번):
 ```json
 {"count": 0, "next": null, "previous": null, "results": []}
@@ -404,9 +414,9 @@ ES나 외부 AI API 장애에 대한 응답은 명세에 없어 예시를 두지
 
 | 항목 | 현재 상태 | 정할 것 | 정할 사람 |
 | --- | --- | --- | --- |
-| 503 장애 응답 | 명세에 없다. 동기 API는 500, Job은 `failed`(`INTERNAL_ERROR`)가 된다 [확인] | `error_code` 이름, 적용할 API(12·24번, Job 실패 사유), 재시도 안내 문구. `docs/CONVENTIONS.md` §3과 `docs/SPEC.md` §7에 넣을지 [가정] | 공동(홍석진·김혜현) |
+| 503 장애 응답 (결정됨) | PR #21과 `docs/CONVENTIONS.md` §3으로 정했다(위 5.2). 남은 일은 24번 챗봇에서 같은 클래스를 쓰는 것 [가정: 김혜현]. 이전 상태: 명세에 없었다. 동기 API는 500, Job은 `failed`(`INTERNAL_ERROR`)가 된다 [확인] | `error_code` 이름, 적용할 API(12·24번, Job 실패 사유), 재시도 안내 문구. `docs/CONVENTIONS.md` §3과 `docs/SPEC.md` §7에 넣을지 [가정] | 공동(홍석진·김혜현) |
 | 기본 오류 문구 | 400·404·사용자 401의 `message`가 DRF·Django 기본 영문이다(`LANGUAGE_CODE` 미설정) [확인] | `config/settings.py`에 `LANGUAGE_CODE='ko-kr'`을 두거나 예외 처리기에서 한국어로 통일할지. 그대로 두면 화면이 문구를 대신한다(→ 2절(2.7)) | 홍석진(`config/` 소유) |
-| 출처 팝오버 날짜 | 5번에 원문 버전의 수집 시각이 없고, 같은 키 `collected_at`이 5번과 18번에서 뜻이 다르다 [확인] | 5번에 `source_version`의 시각과 `version_no`를 넣을지. FR-10 "수집 당시 날짜" 검수 기준을 무엇으로 볼지 | 최수빈·김혜현 |
+| 출처 팝오버 날짜 (제안 반영) | 5번에 원문 버전의 수집 시각이 없고, 같은 키 `collected_at`이 5번과 18번에서 뜻이 다르다 [확인] | 5번에 `source_version`의 시각과 `version_no`를 넣을지. FR-10 "수집 당시 날짜" 검수 기준을 무엇으로 볼지 | 최수빈·김혜현 |
 | RAG 임계값 | 값과 설정 위치가 없다(`.env.example`에 없음) [확인] | 값, 환경변수 이름, 10문항 평가로 조정하는 방법 | 김혜현(T17) |
 | 챗봇 입력 검증 | `retrieval_mode`를 생략했을 때의 기본값과 24·25번의 400 조건이 계약에 없다 [확인] | 기본값(`hybrid` [가정])과 검증 규칙 | 김혜현(T17) |
 | 원문 중복 판정 시점 | 3번은 202(Job)인데 409를 동기로 돌려주는 조건이 명세에 없다. URL·PDF는 본문을 받아야 해시를 알 수 있다 [확인] | 요청 때 판정할지 Job 안에서 판정할지. Job 안이면 어떻게 보여 줄지 | 최수빈 |
