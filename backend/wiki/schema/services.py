@@ -3,11 +3,13 @@
 import json
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Max
 from pydantic import ValidationError
 
 from wiki import llm
 from wiki.errors import LlmOutputInvalid
+from wiki.locks import advisory_xact_lock
 from wiki.models import WikiSchema
 from wiki.schema.rules import LlmSchemaChat, RulesJson
 from wiki.services import preset_schema
@@ -28,6 +30,15 @@ def next_revision(name: str) -> int:
     return (latest or 0) + 1
 
 
+def create_schema(name: str, mode: str, rules_json: dict) -> WikiSchema:
+    """새 revision으로 스키마 행을 만든다. 같은 이름의 동시 생성은 이름별로 직렬화한다."""
+    with transaction.atomic():
+        advisory_xact_lock(f"schema:{name}")
+        return WikiSchema.objects.create(
+            name=name, mode=mode, revision=next_revision(name), rules_json=rules_json
+        )
+
+
 def chat_schema(schema_id, message: str) -> tuple[WikiSchema, str]:
     """매 턴 새 `WikiSchema(mode=chat)` 행을 만든다. 기준 스키마는 바꾸지 않는다.
 
@@ -46,10 +57,7 @@ def chat_schema(schema_id, message: str) -> tuple[WikiSchema, str]:
     else:
         raise LlmOutputInvalid()
     name = base.name if base else result.name
-    schema = WikiSchema.objects.create(
-        name=name, mode=WikiSchema.Mode.CHAT, revision=next_revision(name), rules_json=rules
-    )
-    return schema, result.reply
+    return create_schema(name, WikiSchema.Mode.CHAT, rules), result.reply
 
 
 def _request(base: WikiSchema | None, message: str) -> str:

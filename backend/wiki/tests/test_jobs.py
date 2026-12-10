@@ -1,10 +1,15 @@
+import threading
 import time
+from datetime import timedelta
 
 import pytest
+from django.db import connection
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from wiki import jobs
 from wiki.errors import CitationVerificationFailed
-from wiki.jobs import start_job
+from wiki.jobs import start_job, start_job_once
 from wiki.models import Job
 
 JOB_KEYS = {
@@ -70,3 +75,45 @@ def test_failed_job_records_domain_error_code_and_fixed_text():
     assert finished.error_message == (
         "CITATION_VERIFICATION_FAILED: 인용문이 원문 구간과 일치하지 않아 위키 반영을 중단했습니다."
     )
+
+
+@pytest.mark.django_db
+def test_orphaned_queued_job_is_failed_and_a_new_one_starts():
+    stale = Job.objects.create(job_type="compile", input_hash="d" * 64)
+    Job.objects.filter(pk=stale.pk).update(created_at=timezone.now() - timedelta(minutes=30))
+
+    job = start_job_once("compile", "d" * 64, lambda: None)
+
+    assert job.pk != stale.pk
+    assert Job.objects.get(pk=stale.pk).status == Job.Status.FAILED
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_requests_for_same_input_start_one_job(monkeypatch):
+    real_filter = Job.objects.filter
+    barrier = threading.Barrier(2)
+
+    def slow_start(job_type, input_hash, func):
+        # 락이 없으면 두 요청이 모두 활성 Job을 못 찾은 채 여기까지 온다
+        time.sleep(0.3)
+        return real_start(job_type, input_hash, func)
+
+    real_start = jobs.start_job
+    monkeypatch.setattr(jobs, "start_job", slow_start)
+    results = []
+
+    def request():
+        barrier.wait()
+        try:
+            results.append(start_job_once("compile", "e" * 64, lambda: None).pk)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=request) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(set(results)) == 1
+    assert real_filter(input_hash="e" * 64).count() == 1

@@ -116,6 +116,7 @@
 | `error_message` | `TEXT` | YES | - | 실패 사유 코드·설명 (**토큰 등 자격정보 절대 제외**) |
 | `started_at` | `TIMESTAMPTZ` | YES | - | 작업 시작 시각 (UTC) |
 | `finished_at` | `TIMESTAMPTZ` | YES | - | 작업 종료 시각 (UTC) |
+| `created_at` | `TIMESTAMPTZ` | NO | - | Job 생성(대기 시작) 시각 (UTC). 실행 전에 프로세스가 재시작돼 `queued`로 남은 Job을 가려내는 데 씀 |
 
 ## 11. `chat_log` *(RAG 챗봇 기록 & 검색 비교 평가)*
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
