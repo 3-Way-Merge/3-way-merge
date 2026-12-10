@@ -9,7 +9,7 @@ from wiki.jobs import _failure_message
 
 
 class _DownModel:
-    def with_structured_output(self, schema):
+    def with_structured_output(self, schema, **kwargs):
         return self
 
     def invoke(self, messages):

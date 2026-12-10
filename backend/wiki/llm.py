@@ -38,7 +38,9 @@ def invoke_structured(messages: list[tuple[str, str]], schema: type[BaseModel]) 
         api_key=settings.LLM_API_KEY,
     )
     try:
-        result = model.with_structured_output(schema).invoke(messages)
+        # 공급자 네이티브 구조화 출력. Sonnet 5.5 등은 도구 강제(tool_choice)를 받지 않아
+        # 기본 function_calling이면 모델이 도구 대신 글로 답해 파싱이 실패할 수 있다
+        result = model.with_structured_output(schema, method="json_schema").invoke(messages)
     # 파싱 실패(OutputParserException·ValidationError는 ValueError), 응답 거부, 출력 잘림
     except (
         ValueError,

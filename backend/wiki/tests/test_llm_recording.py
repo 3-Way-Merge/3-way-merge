@@ -1,18 +1,21 @@
 import json
 import uuid
+from pathlib import Path
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 
 from search_rag import contracts
 from wiki import llm
 from wiki.compiler import mock
 from wiki.compiler.output import LlmDreamingResult
 from wiki.compiler.service import compile_sources, load_sources
-from wiki.models import Proposal, WikiPage
+from wiki.models import Proposal, WikiPage, WikiSchema
 from wiki.services import run_dreaming
 from wiki.tests.test_dreaming import PAGE_IDS, _add_source
+from wiki.versions import current_version
 
 DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
 SCHEMA_ID = "00000005-0000-4000-8000-000000000001"
@@ -38,6 +41,40 @@ def _recorded_compile():
             for citation in sentence.citations:
                 citation.source_chunk_id = str(uuid.uuid4())
     return output
+
+
+def test_committed_recordings_replay_the_demo_script(seeded, monkeypatch, settings):
+    """커밋된 녹화 4건(시연 대본)이 지금 코드로 끝까지 재생되는지 (다시 녹화하면 유료 호출)."""
+    real_dir = Path(settings.BASE_DIR) / "seeds" / "llm_recordings"
+    monkeypatch.setattr(mock, "RECORDINGS_DIR", real_dir)
+    with connection.cursor() as cursor:  # 시연 대본은 위키가 없는 상태에서 컴파일한다
+        cursor.execute("TRUNCATE wiki_citation, wiki_relation, proposal, wiki_version, wiki_page")
+    call_command("loaddata", "dreaming", verbosity=0)
+
+    compiled = compile_sources(DOC_IDS, SCHEMA_ID)
+    dreamed = run_dreaming()
+
+    assert compiled["pages_created"] == 6 and compiled["failed_pages"] == []
+    assert dreamed["failed_source_version_ids"] == []
+    counts = {k: dreamed[k] for k in ("pages_updated", "pages_created", "proposals_created")}
+    assert counts == {"pages_updated": 2, "pages_created": 1, "proposals_created": 3}
+
+
+def test_recording_is_not_replayed_for_another_schema(seeded, monkeypatch, settings):
+    """같은 원문이라도 다른 프리셋(이슈 브리핑)으로 컴파일하면 개념 위키 녹화를 쓰지 않는다."""
+    monkeypatch.setattr(
+        mock, "RECORDINGS_DIR", Path(settings.BASE_DIR) / "seeds" / "llm_recordings"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute("TRUNCATE wiki_citation, wiki_relation, proposal, wiki_version, wiki_page")
+    briefing = WikiSchema.objects.get(mode="preset", name="이슈 브리핑")
+
+    summary = compile_sources(DOC_IDS, str(briefing.id))
+
+    first_section = briefing.rules_json["sections"][0]
+    pages = list(WikiPage.objects.all())
+    assert summary["failed_pages"] == [] and not any(p.slug == "vector-search" for p in pages)
+    assert all(current_version(p).body_md.startswith(f"## {first_section}") for p in pages)
 
 
 def test_compile_replays_recording_with_chunk_ids_resolved_by_quote(seeded, recordings):
@@ -121,6 +158,55 @@ def test_stale_dreaming_recording_falls_back_to_mechanical_on_repair(seeded, rec
 
     assert summary["failed_source_version_ids"] == []
     assert WikiPage.objects.get(slug="chunking").current_version_no == 2
+
+
+def test_dreaming_recording_is_not_replayed_when_target_sentence_differs(seeded, recordings):
+    version = _add_source("04-conflict-chunk-size.md")
+    quote = version.sourcechunk_set.get(ordinal=2).body_text.split(". ")[0] + "."
+    op = {"op": "delete", "sentence_id": "s1", "section_title": None, "text": ""}
+    op["citations"] = [{"source_chunk_id": "old-env-id", "quote_text": quote}]
+    recorded = {"relevant": True, "new_pages": []}
+    recorded["updates"] = [{"slug": "chunking", "change_summary": "삭제", "ops": [op]}]
+    # 녹화 때의 s1은 지금 fixture의 s1과 다른 문장이었다
+    recorded["target_texts"] = {"chunking#s1": "녹화 당시 위키에만 있던 다른 문장이다."}
+    (recordings / "dreaming-other-wiki.json").write_text(json.dumps(recorded, ensure_ascii=False))
+
+    summary = run_dreaming()
+
+    assert summary["proposals_created"] == 0 and not Proposal.objects.exists()
+
+
+def test_record_llm_dreaming_saves_target_texts(seeded, recordings, settings, monkeypatch):
+    settings.USE_MOCK_LLM = False
+    settings.LLM_API_KEY = "test-key"
+    version = _add_source("04-conflict-chunk-size.md")
+    quote = version.sourcechunk_set.get(ordinal=2).body_text.split(". ")[0] + "."
+    op = {"op": "replace", "sentence_id": "s1", "section_title": None, "text": "바뀐 문장."}
+    op["citations"] = [{"source_chunk_id": str(version.sourcechunk_set.get(ordinal=2).id)}]
+    op["citations"][0]["quote_text"] = quote
+    output = LlmDreamingResult.model_validate(
+        {
+            "relevant": True,
+            "updates": [{"slug": "chunking", "change_summary": "갱신", "ops": [op]}],
+            "new_pages": [],
+        }
+    )
+    monkeypatch.setattr(llm, "invoke_structured", lambda messages, schema: output)
+
+    call_command(
+        "record_llm",
+        "dreaming",
+        "--name",
+        "c",
+        "--source-version",
+        str(version.id),
+        "--candidates",
+        "chunking",
+    )
+
+    saved = json.loads((recordings / "dreaming-c.json").read_text())
+    s1 = current_version(WikiPage.objects.get(slug="chunking")).sentences_json[0]
+    assert saved["target_texts"] == {"chunking#s1": s1["text"]}
 
 
 def test_record_llm_saves_only_verified_output(seeded, recordings, settings, monkeypatch):

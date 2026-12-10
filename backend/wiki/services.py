@@ -206,11 +206,13 @@ def _candidates(document, chunks) -> list[tuple[WikiPage, WikiVersion]]:
     return [(pages[i], current_version(pages[i])) for i in ids if i in pages]
 
 
-def _generate_dreaming(messages, document, chunks, candidates, repair=False) -> LlmDreamingResult:
+def _generate_dreaming(
+    messages, document, chunks, candidates, rules, repair=False
+) -> LlmDreamingResult:
     if settings.USE_MOCK_LLM:
         # 녹화가 지금 DB와 맞지 않아 수리 단계에 왔다면 같은 녹화를 다시 틀지 않는다
         pages = [page for page, _ in candidates]
-        return mock.dreaming_result(document, chunks, pages, use_recording=not repair)
+        return mock.dreaming_result(document, chunks, pages, rules, use_recording=not repair)
     try:
         return llm.invoke_structured(messages, LlmDreamingResult)
     except LlmOutputInvalid:
@@ -228,7 +230,8 @@ def _dream_one(version: SourceVersion, schema: WikiSchema, done: set[str]) -> di
     messages = prompt.build_dreaming_messages(
         schema.rules_json, version.document, chunks, candidates, pages
     )
-    result = _generate_dreaming(messages, version.document, chunks, candidates)
+    rules = schema.rules_json
+    result = _generate_dreaming(messages, version.document, chunks, candidates, rules)
     if settings.USE_MOCK_LLM:
         # 녹화 재생은 녹화 당시 후보를 쓰므로, 지금 검색 결과에 없는 문서도 후보로 넣는다
         known = {page.slug for page, _ in candidates}
@@ -239,7 +242,7 @@ def _dream_one(version: SourceVersion, schema: WikiSchema, done: set[str]) -> di
         repair = prompt.build_repair_messages(
             messages, [(result.model_dump(), errors)], prompt.DREAMING_REPAIR
         )
-        result = _generate_dreaming(repair, version.document, chunks, candidates, repair=True)
+        result = _generate_dreaming(repair, version.document, chunks, candidates, rules, True)
         errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
         if errors:
             raise CitationVerificationFailed()
