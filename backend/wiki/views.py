@@ -1,8 +1,17 @@
-"""F08: 위키 CRUD · 직접 편집 저장(user_edited 보호, 409 충돌 방지) API 뷰 (구현 예정)."""
+"""F08: 컴파일 시작, 위키 목록·상세, 직접 편집 저장(user_edited 보호, 409 충돌 방지) API 뷰."""
 
-from rest_framework import generics, serializers
+from collections import defaultdict
 
-from wiki.models import Job
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, serializers, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from wiki.compiler.service import load_sources, start_compile
+from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
+from wiki.services import save_user_edit
+from wiki.versions import current_version
 
 
 class JobSerializer(serializers.ModelSerializer):
@@ -25,3 +34,131 @@ class JobDetailView(generics.RetrieveAPIView):
     queryset = Job.objects.all()
     serializer_class = JobSerializer
     lookup_url_kwarg = "job_id"
+
+
+def accepted(job: Job) -> Response:
+    """202 응답 본문 (docs/CONVENTIONS.md §3)."""
+    return Response(
+        {"job_id": str(job.id), "job_type": job.job_type, "status": job.status},
+        status=status.HTTP_202_ACCEPTED,
+    )
+
+
+class CompileRequestSerializer(serializers.Serializer):
+    source_document_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1)
+    schema_id = serializers.UUIDField()
+
+    def validate_schema_id(self, value):
+        if not WikiSchema.objects.filter(pk=value).exists():
+            raise serializers.ValidationError("없는 스키마입니다.")
+        return value
+
+    def validate_source_document_ids(self, value):
+        ids = list(dict.fromkeys(value))
+        ready = {document.id for document, chunks in load_sources(ids) if chunks}
+        missing = [str(i) for i in ids if i not in ready]
+        if missing:
+            raise serializers.ValidationError(f"청크가 있는 원문이 아닙니다: {', '.join(missing)}")
+        return ids
+
+
+class CompileView(APIView):
+    def post(self, request):
+        serializer = CompileRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return accepted(start_compile(**serializer.validated_data))
+
+
+class WikiPageSerializer(serializers.ModelSerializer):
+    pending_proposal_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = WikiPage
+        fields = [
+            "id",
+            "slug",
+            "title",
+            "current_version_no",
+            "user_edited",
+            "updated_at",
+            "pending_proposal_count",
+        ]
+
+
+class WikiPageListView(generics.ListAPIView):
+    serializer_class = WikiPageSerializer
+    queryset = WikiPage.objects.annotate(
+        pending_proposal_count=Count("proposal", filter=Q(proposal__status=Proposal.Status.PENDING))
+    ).order_by("title", "id")
+
+
+class WikiVersionSerializer(serializers.ModelSerializer):
+    schema_id = serializers.UUIDField()
+    sentences = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WikiVersion
+        fields = [
+            "id",
+            "version_no",
+            "schema_id",
+            "body_md",
+            "metadata_json",
+            "change_summary",
+            "author_type",
+            "created_at",
+            "sentences",
+        ]
+
+    def get_sentences(self, version):
+        citations = defaultdict(list)
+        rows = WikiCitation.objects.filter(wiki_version=version).select_related(
+            "source_chunk__source_version__document"
+        )
+        for c in rows:
+            citations[c.sentence_id].append(
+                {
+                    "source_chunk_id": str(c.source_chunk_id),
+                    "quote_text": c.quote_text,
+                    "original_url": c.source_chunk.source_version.document.original_url,
+                }
+            )
+        return [{**s, "citations": citations[s["sentence_id"]]} for s in version.sentences_json]
+
+
+class WikiPageDetailSerializer(serializers.ModelSerializer):
+    version = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WikiPage
+        fields = [
+            "id",
+            "slug",
+            "title",
+            "current_version_no",
+            "user_edited",
+            "updated_at",
+            "version",
+        ]
+
+    def get_version(self, page):
+        return WikiVersionSerializer(current_version(page)).data
+
+
+class WikiPageUpdateSerializer(serializers.Serializer):
+    # slug·title은 읽기 전용이라 받지 않는다 (docs/SPEC.md §8.1 slug 불변)
+    base_version_no = serializers.IntegerField()
+    body_md = serializers.CharField(trim_whitespace=False)
+    change_summary = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+
+
+class WikiPageDetailView(APIView):
+    def get(self, request, page_id):
+        page = get_object_or_404(WikiPage, pk=page_id)
+        return Response(WikiPageDetailSerializer(page).data)
+
+    def put(self, request, page_id):
+        serializer = WikiPageUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        page = save_user_edit(page_id, **serializer.validated_data)
+        return Response(WikiPageDetailSerializer(page).data)

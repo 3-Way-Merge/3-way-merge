@@ -40,7 +40,7 @@ def create_version(
         current is not None
         and current.body_md == body_md
         and current.metadata_json == metadata
-        and _relations(current) == relations
+        and relations_of(current) == relations
         # 출처만 바뀐 변경(같은 문장의 근거 교체)도 새 버전이다
         and citations_of(current) == set(citations)
     ):
@@ -76,7 +76,7 @@ def citations_of(version: WikiVersion) -> set[tuple[str, str, str]]:
     }
 
 
-def _relations(version: WikiVersion) -> set[tuple[str, str]]:
+def relations_of(version: WikiVersion) -> set[tuple[str, str]]:
     rows = WikiRelation.objects.filter(wiki_version=version)
     return {(str(t), r) for t, r in rows.values_list("target_page_id", "relation_type")}
 
