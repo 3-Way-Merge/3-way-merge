@@ -1,5 +1,6 @@
 import json
 import pathlib
+import unicodedata
 import uuid
 
 import pytest
@@ -75,3 +76,23 @@ def test_verify_page_rejects_marker_without_sentence():
     page.body_md += " 추가 문장.[2]"
 
     assert verify_page(page, {chunk_id: CHUNK}) == ["본문 마커 [2]에 해당하는 문장 s2이 없습니다."]
+
+
+def test_page_without_any_marker_or_with_uncited_line_is_rejected():
+    chunk_id = str(uuid.uuid4())
+    empty = _page("권장 청크 크기는 500토큰이다.", chunk_id)
+    empty.body_md, empty.sentences = "## 개요\n출처 없는 사실 서술이다.", []
+    uncited = _page("권장 청크 크기는 500토큰이다.", chunk_id)
+    uncited.body_md += "\n출처 없이 덧붙인 문장이다."
+
+    assert any("출처 마커 [n]이 없습니다" in e for e in verify_page(empty, {chunk_id: CHUNK}))
+    assert any("마커로 끝나지 않는 줄" in e for e in verify_page(uncited, {chunk_id: CHUNK}))
+
+
+def test_quote_in_nfd_text_is_stored_as_original_substring():
+    body = unicodedata.normalize("NFD", CHUNK)
+
+    span = match_quote("권장 청크 크기는 500토큰이다.", body)
+
+    assert span is not None and span in body
+    assert unicodedata.normalize("NFC", span) == "권장 청크 크기는 500토큰이다."
