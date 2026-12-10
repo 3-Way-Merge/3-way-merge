@@ -24,6 +24,7 @@
 | `docs/DB_SPEC.md` | 공통 DB 규칙(PK `UUID`, UTC, 불변 테이블)과 PostgreSQL 12개 테이블(§1~12)의 컬럼·타입·Null·Key·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
 | `docs/WBS.md` | 필수 작업 `T01~T28`, 선택·Plan B 작업 `O01~O05`의 담당자·기간·선행작업·완료 기준 | 사용자가 작업 ID를 언급하거나 브랜치명을 지을 때 |
 | `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4), Post-MVP 확장 계획(§5) | 범위·일정·우선순위를 판단할 때 |
+| `README.md` 1절 + `docs/proposal/` | 서비스 기획서(교육 과정 산출물): 서비스 개요·기능과 화면·데이터 설계·데이터 처리와 구성·API 명세·구현 계획과 결정 기록, 화면 와이어프레임. 데이터 소스 샘플 확인 결과 포함 | 기획 의도, 화면 값의 출처, 데이터 계보, 결정 기록을 확인할 때. 필드명·상태 코드·테이블은 위 명세가 우선합니다 |
 | `docs/CONVENTIONS.md` | Git 브랜치·커밋·PR 리뷰 규칙(§1), Python·Vue 코드 스타일(§2), URL·JSON 네이밍, `202` 응답·에러 응답 포맷과 에러 코드(§3) | PR을 만들거나 응답·에러 형식을 설계할 때 |
 | `docs/contracts/` | Day 1 계약 산출물: `api_examples.json`(API 요청/응답 예시), `es_wiki_sections_mapping.json`(ES 매핑), `function_signatures.md`(공용 함수 입출력). 목록은 `README.md` | 프론트 Mock·ES 매핑을 다룰 때. 필요한 파일이 없으면 `docs/SPEC.md` §6~7과 `backend/search_rag/contracts.py`를 기준으로 삼습니다 |
 | `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` | 위 마크다운의 원본 엑셀 산출물 | 읽지 않습니다. 엑셀을 직접 파싱하지 말고 위 마크다운을 읽습니다 |
