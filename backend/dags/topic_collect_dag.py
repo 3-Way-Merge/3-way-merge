@@ -7,7 +7,7 @@
 from datetime import datetime
 
 from airflow.decorators import dag, task
-from internal_api import run_job
+from internal_api import notify_failure, run_job
 
 
 # UTC 17:00 = KST 02:00. 새 원문은 한 시간 뒤 wiki_dreaming(KST 03:00)이 위키에 반영한다
@@ -16,7 +16,7 @@ from internal_api import run_job
     schedule="0 17 * * *",
     start_date=datetime(2026, 12, 1),
     catchup=False,
-    default_args={"retries": 1},
+    default_args={"retries": 1, "on_failure_callback": notify_failure},
     tags=["collector"],
 )
 def topic_collect():
