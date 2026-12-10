@@ -1,9 +1,11 @@
 import hashlib
 import pathlib
 import re
+from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from collector.models import SourceChunk, SourceDocument, SourceVersion, Topic
@@ -153,6 +155,26 @@ def test_add_is_applied_and_replace_becomes_conflict_proposal(
     assert proposal.wiki_page.slug == "chunking" and proposal.base_version.version_no == 1
     assert proposal.candidate_json["before_text"] == proposal.base_version.sentences_json[0]["text"]
     assert {"op", "sentence_id", "section_title", "change_summary"} <= set(proposal.candidate_json)
+
+
+def test_add_with_delete_on_one_page_applies_add_first_and_bases_proposal_on_it(
+    demo, monkeypatch, settings
+):
+    reinforce = _add_source("03-reinforce-hybrid-rrf.md")
+    _fake(
+        monkeypatch,
+        settings,
+        {"RRF": _update("hybrid-search", _op("add", reinforce), _op("delete", reinforce, "s1"))},
+    )
+
+    run_dreaming()
+
+    v2 = WikiVersion.objects.get(wiki_page__slug="hybrid-search", version_no=2)
+    proposal = Proposal.objects.get()
+    assert v2.author_type == "llm"
+    assert proposal.reason == "delete" and proposal.base_version == v2
+    assert proposal.candidate_json["before_text"] == v2.sentences_json[0]["text"]
+    assert proposal.candidate_json["after_text"] == ""
 
 
 def test_user_edited_page_gets_proposal_instead_of_add(demo, monkeypatch, settings):
@@ -361,3 +383,19 @@ def test_new_page_dropped_by_final_check_leaves_source_for_next_run(demo, monkey
 
     assert not WikiPage.objects.filter(slug=new.slug).exists()
     assert [v.id for v in select_sources()] == [noise.id]
+
+
+def test_new_pages_use_latest_succeeded_compile_schema_else_concept_preset(demo):
+    assert run_dreaming()["schema_id"] == "00000005-0000-4000-8000-000000000001"
+
+    now = timezone.now()
+    for schema_no, status, ago in ((2, "succeeded", 2), (3, "succeeded", 1), (1, "failed", 0)):
+        Job.objects.create(
+            job_type="compile",
+            input_hash=str(schema_no),
+            status=status,
+            result_summary={"schema_id": f"00000005-0000-4000-8000-00000000000{schema_no}"},
+            finished_at=now - timedelta(minutes=ago),
+        )
+
+    assert run_dreaming()["schema_id"] == "00000005-0000-4000-8000-000000000003"

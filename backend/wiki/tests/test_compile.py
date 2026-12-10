@@ -4,11 +4,11 @@ from langchain_core.exceptions import OutputParserException
 
 from wiki import llm
 from wiki.compiler import mock
-from wiki.compiler.output import LlmCompileResult
+from wiki.compiler.output import CompiledRelation, LlmCompileResult
 from wiki.compiler.service import compile_sources, load_sources
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
 from wiki.models import WikiCitation, WikiPage, WikiVersion
-from wiki.versions import create_version, current_version
+from wiki.versions import create_version, current_version, relations_of
 
 DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
 SCHEMA_ID = "00000005-0000-4000-8000-000000000001"
@@ -216,3 +216,28 @@ def test_same_body_with_different_citation_creates_new_version(demo):
 
     assert create_version(page, citations=citations, **common) is None
     assert create_version(page, citations=changed, **common).version_no == 2
+
+
+def test_relations_and_category_outside_schema_are_dropped_on_save(demo, monkeypatch):
+    output = _mock_output()
+    first, second = output.pages
+    first.category, second.category = "검색", "스키마에 없는 분류"
+    first.relations = [
+        CompiledRelation(target_slug=second.slug, relation_type="prerequisite"),  # 같은 Job
+        CompiledRelation(target_slug="rag", relation_type="broader"),
+        CompiledRelation(target_slug="rag", relation_type="related"),  # 없는 유형
+        CompiledRelation(target_slug="ghost", relation_type="broader"),  # 없는 문서
+        CompiledRelation(target_slug=first.slug, relation_type="contrasts"),  # 자기 자신
+    ]
+    _fake_llm(monkeypatch, output)
+
+    compile_sources(DOC_IDS, SCHEMA_ID)
+
+    pages = {p.slug: p for p in WikiPage.objects.filter(slug__in=[first.slug, second.slug, "rag"])}
+    saved = current_version(pages[first.slug])
+    assert relations_of(saved) == {
+        (str(pages[second.slug].id), "prerequisite"),
+        (str(pages["rag"].id), "broader"),
+    }
+    assert saved.metadata_json == {"category": "검색"}
+    assert current_version(pages[second.slug]).metadata_json == {}
