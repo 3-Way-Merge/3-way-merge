@@ -1,4 +1,8 @@
-"""시드 원본(manifest.json, sources/, wiki/)에서 Django fixture(demo.json)를 생성한다."""
+"""시드 원본(manifest.json, sources/, wiki/)에서 Django fixture를 생성한다.
+
+- demo.json: 사용자·프리셋 스키마·초기 원문 2건·위키 5건
+- dreaming.json: Dreaming 시연 때 "밤사이 수집된" 원문 3건(보강·충돌·노이즈)
+"""
 
 import hashlib
 import json
@@ -13,6 +17,9 @@ WIKI_DIR = SEEDS_DIR / "wiki"
 MANIFEST_PATH = SEEDS_DIR / "manifest.json"
 SCHEMAS_PATH = SEEDS_DIR / "schemas.json"
 DEFAULT_OUTPUT_PATH = SEEDS_DIR / "demo.json"
+DREAMING_OUTPUT_PATH = SEEDS_DIR / "dreaming.json"
+# 토픽 수집 DAG가 도는 시각(UTC 17:00 = KST 02:00). 그날 밤 Dreaming(KST 03:00)의 입력이 된다
+DREAMING_COLLECTED_AT = "2026-12-07T17:00:00Z"
 
 TABLE_SOURCE_DOCUMENT = 2
 TABLE_SOURCE_VERSION = 3
@@ -33,6 +40,77 @@ def _chunk_uuid(doc_no: int, ordinal: int) -> str:
 
 def _split_paragraphs(text: str) -> list[str]:
     return [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
+
+
+def _source_records(sources, collected_at: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """원문 문서·버전·문단 청크 레코드와 {청크 ID: 본문}."""
+    source_docs: list[dict[str, Any]] = []
+    source_versions: list[dict[str, Any]] = []
+    source_chunks: list[dict[str, Any]] = []
+    chunks_by_id: dict[str, str] = {}
+
+    for src in sources:
+        doc_no: int = src["order"]
+        doc_id = _seed_uuid(TABLE_SOURCE_DOCUMENT, doc_no)
+        version_id = _seed_uuid(TABLE_SOURCE_VERSION, doc_no)
+
+        raw_bytes = (SOURCES_DIR / src["file"]).read_bytes()
+        body_md = raw_bytes.decode("utf-8")
+        content_hash = hashlib.sha256(raw_bytes).hexdigest()
+
+        source_docs.append(
+            {
+                "model": "collector.sourcedocument",
+                "pk": doc_id,
+                "fields": {
+                    "topic": None,
+                    "source_type": src["source_type"],
+                    "external_id": src["external_id"],
+                    "title": src["title"],
+                    "original_url": src["original_url"],
+                    "collected_at": collected_at,
+                },
+            }
+        )
+        source_versions.append(
+            {
+                "model": "collector.sourceversion",
+                "pk": version_id,
+                "fields": {
+                    "document": doc_id,
+                    "version_no": 1,
+                    "content_hash": content_hash,
+                    "body_md": body_md,
+                    "metadata_json": None,
+                    "created_at": collected_at,
+                },
+            }
+        )
+
+        for ordinal, paragraph in enumerate(_split_paragraphs(body_md), start=1):
+            chunk_id = _chunk_uuid(doc_no, ordinal)
+            chunks_by_id[chunk_id] = paragraph
+            source_chunks.append(
+                {
+                    "model": "collector.sourcechunk",
+                    "pk": chunk_id,
+                    "fields": {
+                        "source_version": version_id,
+                        "locator": f"p{ordinal}",
+                        "body_text": paragraph,
+                        "ordinal": ordinal,
+                    },
+                }
+            )
+
+    return source_docs + source_versions + source_chunks, chunks_by_id
+
+
+def build_dreaming_fixture() -> list[dict[str, Any]]:
+    """Dreaming 시연용 원문 3건. demo.json을 먼저 적재한 DB에 더한다."""
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    nightly = [src for src in manifest["sources"] if src["role"] != "초기"]
+    return _source_records(nightly, DREAMING_COLLECTED_AT)[0]
 
 
 def build_fixture() -> list[dict[str, Any]]:
@@ -75,68 +153,8 @@ def build_fixture() -> list[dict[str, Any]]:
     schema_id = _seed_uuid(TABLE_WIKI_SCHEMA, 1)
 
     initial_sources = [src for src in manifest["sources"] if src["role"] == "초기"]
-    source_docs: list[dict[str, Any]] = []
-    source_versions: list[dict[str, Any]] = []
-    source_chunks: list[dict[str, Any]] = []
-    chunks_by_id: dict[str, str] = {}
-
-    for src in initial_sources:
-        doc_no: int = src["order"]
-        doc_id = _seed_uuid(TABLE_SOURCE_DOCUMENT, doc_no)
-        version_id = _seed_uuid(TABLE_SOURCE_VERSION, doc_no)
-
-        raw_bytes = (SOURCES_DIR / src["file"]).read_bytes()
-        body_md = raw_bytes.decode("utf-8")
-        content_hash = hashlib.sha256(raw_bytes).hexdigest()
-
-        source_docs.append(
-            {
-                "model": "collector.sourcedocument",
-                "pk": doc_id,
-                "fields": {
-                    "topic": None,
-                    "source_type": src["source_type"],
-                    "external_id": src["external_id"],
-                    "title": src["title"],
-                    "original_url": src["original_url"],
-                    "collected_at": timestamp,
-                },
-            }
-        )
-        source_versions.append(
-            {
-                "model": "collector.sourceversion",
-                "pk": version_id,
-                "fields": {
-                    "document": doc_id,
-                    "version_no": 1,
-                    "content_hash": content_hash,
-                    "body_md": body_md,
-                    "metadata_json": None,
-                    "created_at": timestamp,
-                },
-            }
-        )
-
-        for ordinal, paragraph in enumerate(_split_paragraphs(body_md), start=1):
-            chunk_id = _chunk_uuid(doc_no, ordinal)
-            chunks_by_id[chunk_id] = paragraph
-            source_chunks.append(
-                {
-                    "model": "collector.sourcechunk",
-                    "pk": chunk_id,
-                    "fields": {
-                        "source_version": version_id,
-                        "locator": f"p{ordinal}",
-                        "body_text": paragraph,
-                        "ordinal": ordinal,
-                    },
-                }
-            )
-
-    records.extend(source_docs)
-    records.extend(source_versions)
-    records.extend(source_chunks)
+    source_records, chunks_by_id = _source_records(initial_sources, timestamp)
+    records.extend(source_records)
 
     wiki_pages: list[dict[str, Any]] = []
     wiki_versions: list[dict[str, Any]] = []
@@ -224,17 +242,20 @@ def build_fixture() -> list[dict[str, Any]]:
     return records
 
 
+def _write(path: Path, records: list[dict[str, Any]]) -> None:
+    path.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
+    """인자로 demo.json 출력 경로를 받을 수 있다. dreaming.json은 같은 폴더에 쓴다."""
     output_path = Path(argv[1]) if len(argv) > 1 else DEFAULT_OUTPUT_PATH
     try:
         records = build_fixture()
     except ValueError as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 1
-    output_path.write_text(
-        json.dumps(records, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    _write(output_path, records)
+    _write(output_path.with_name(DREAMING_OUTPUT_PATH.name), build_dreaming_fixture())
     return 0
 
 
