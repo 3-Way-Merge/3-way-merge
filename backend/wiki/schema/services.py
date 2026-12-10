@@ -10,6 +10,7 @@ from wiki import llm
 from wiki.errors import LlmOutputInvalid
 from wiki.models import WikiSchema
 from wiki.schema.rules import LlmSchemaChat, RulesJson
+from wiki.services import preset_schema
 
 SYSTEM = """너는 위키 정리 규칙(rules_json)을 설계한다.
 사용자의 요청을 반영해 규칙 전체를 다시 쓴다.
@@ -36,11 +37,11 @@ def chat_schema(schema_id, message: str) -> tuple[WikiSchema, str]:
     base = WikiSchema.objects.get(pk=schema_id) if schema_id else None
     messages = [("system", SYSTEM), ("human", _request(base, message))]
     for _ in range(2):
-        result = _generate(messages, base)
         try:
+            result = _generate(messages, base)
             rules = RulesJson.model_validate(result.rules_json.model_dump()).model_dump()
             break
-        except ValidationError:
+        except (ValidationError, LlmOutputInvalid):
             continue
     else:
         raise LlmOutputInvalid()
@@ -59,7 +60,7 @@ def _request(base: WikiSchema | None, message: str) -> str:
 def _generate(messages, base: WikiSchema | None) -> LlmSchemaChat:
     if not settings.USE_MOCK_LLM:
         return llm.invoke_structured(messages, LlmSchemaChat)
-    source = base or WikiSchema.objects.get(mode=WikiSchema.Mode.PRESET, name="개념 위키")
+    source = base or preset_schema()
     return LlmSchemaChat.model_validate(
         {
             "name": "대화형 스키마",

@@ -7,6 +7,7 @@ from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from wiki import llm
+from wiki.errors import LlmOutputInvalid
 from wiki.models import WikiSchema
 from wiki.schema.rules import LlmSchemaChat, RulesJson
 
@@ -128,3 +129,37 @@ def test_schema_chat_with_invalid_llm_rules_twice_returns_502(settings, monkeypa
     assert response.status_code == 502
     assert response.json()["error_code"] == "LLM_OUTPUT_INVALID"
     assert not WikiSchema.objects.filter(name="잘못된 규칙").exists()
+
+
+@pytest.mark.django_db
+def test_schema_chat_retries_once_after_unparseable_llm_output(settings, monkeypatch):
+    settings.DEV_BYPASS_AUTH = True
+    settings.USE_MOCK_LLM = False
+    call_command("loaddata", "demo", verbosity=0)
+    good = LlmSchemaChat.model_validate(
+        {
+            "name": "재시도 스키마",
+            "rules_json": {
+                "classification_criteria": "개념 단위",
+                "categories": [],
+                "sections": ["개요"],
+                "preserve_questions": False,
+                "relation_types": [{"type": "broader", "criteria": "상위 개념"}],
+            },
+            "reply": "만들었습니다.",
+        }
+    )
+    answers = iter([LlmOutputInvalid(), good])
+
+    def invoke(messages, schema):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(llm, "invoke_structured", invoke)
+
+    response = APIClient().post("/api/schemas/chat/", {"message": "규칙"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["schema"]["name"] == "재시도 스키마"

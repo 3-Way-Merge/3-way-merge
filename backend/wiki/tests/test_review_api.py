@@ -183,3 +183,19 @@ def test_briefing_summarizes_latest_succeeded_dreaming(api):
     assert body["updated_pages"] == [
         {"wiki_page_id": CHUNKING_ID, "title": "청킹", "change_summary": v1.change_summary}
     ]
+
+
+def test_accepting_delete_does_not_revive_a_duplicate_marker(api):
+    v1 = _v1()
+    body = v1.body_md + "\n\n## 덧붙임\n같은 번호를 다시 쓴 문장이다.[1]"
+    api.put(
+        f"/api/wiki/pages/{CHUNKING_ID}/", {"base_version_no": 1, "body_md": body}, format="json"
+    )
+    WikiPage.objects.filter(pk=CHUNKING_ID).update(user_edited=False)
+    proposal = _propose("delete", "s1")
+
+    response = _decide(api, proposal)
+
+    v3 = WikiVersion.objects.get(wiki_page_id=CHUNKING_ID, version_no=3)
+    assert response.status_code == 200
+    assert "s1" not in [s["sentence_id"] for s in v3.sentences_json]

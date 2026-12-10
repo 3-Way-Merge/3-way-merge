@@ -106,7 +106,9 @@ def _accept(proposal: Proposal, page: WikiPage) -> None:
             and old[s["sentence_id"]].get("user_edited", False),
         }
         for s in build_sentences(body)
-        if s["sentence_id"] in old or s["sentence_id"] == sid
+        # delete 뒤에도 같은 번호의 중복 마커가 남아 있으면 그 번호는 되살리지 않는다
+        if (s["sentence_id"] in old or s["sentence_id"] == sid)
+        and not (op == "delete" and s["sentence_id"] == sid)
     ]
     create_version(
         page,
