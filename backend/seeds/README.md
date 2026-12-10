@@ -56,7 +56,7 @@ python manage.py reindex_wiki              # 위키 5건을 검색 색인에 다
    ```bash
    curl -X POST http://localhost:8000/api/internal/dreaming/run/ -H "X-Internal-Token: $INTERNAL_API_TOKEN"
    ```
-4. `GET /api/briefing/latest/`의 수치와 제안 목록으로 결과를 확인합니다. `USE_MOCK_LLM=true`의 기계적 Mock은 후보 1위 문서에 원문 첫 문장을 `add`만 하므로, 충돌 제안까지 보이려면 실제 LLM이 필요합니다.
+4. `GET /api/briefing/latest/`의 수치와 제안 목록으로 결과를 확인합니다. 이 fixture 위키에서 `USE_MOCK_LLM=true`이면 기계적 Mock이 돌아, 후보 1위 문서에 원문 첫 문장을 `add`만 합니다. 녹화된 Dreaming(보강·충돌 제안·노이즈 무시)은 컴파일 녹화로 만든 위키에서만 재생되므로, Mock으로 시나리오 전체를 보이려면 1번 대신 위키가 없는 DB에서 원문 01·02를 컴파일(녹화 재생)한 뒤 2~3번을 진행하거나, 실제 LLM을 씁니다(`llm_recordings/README.md`).
 
 `reindex_wiki`는 저장 직후 재색인이 실패해 검색 색인이 PostgreSQL과 어긋났을 때 복구하는 데에도 씁니다. 실패한 문서가 있으면 문서 slug와 예외 종류만 출력하고 0이 아닌 종료 코드로 끝납니다.
 

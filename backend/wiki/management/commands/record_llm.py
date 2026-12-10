@@ -67,5 +67,7 @@ class Command(BaseCommand):
         exclude = {"invalid_pages"} if kind == "compile" else None
         data = output.model_dump(mode="json", exclude=exclude)
         data["input_quote"] = mock.input_quote(input_chunks)  # 인용 없는 녹화도 재생되게
+        if kind == "dreaming":
+            data["target_texts"] = mock.target_texts(output, candidates)
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         self.stdout.write(f"녹화 저장: {path.name}")

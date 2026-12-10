@@ -21,7 +21,9 @@ from wiki.compiler.output import (
     LlmPage,
     LlmSentence,
 )
+from wiki.models import WikiPage
 from wiki.validator.citations import MIN_QUOTE_LEN, match_quote
+from wiki.versions import current_version
 
 RECORDINGS_DIR = Path(settings.BASE_DIR) / "seeds" / "llm_recordings"
 
@@ -40,10 +42,12 @@ def replay(kind: str, schema: type[BaseModel], chunks) -> BaseModel | None:
         data = json.loads(path.read_text(encoding="utf-8"))
         # 인용이 없는 녹화(노이즈 무시)도 어느 입력의 것인지 알아보게 녹화 때 넣은 인용문
         anchor = data.pop("input_quote", None)
+        targets = data.pop("target_texts", {})
         output = schema.model_validate(data)
         citations = list(_citations(output))
         resolved = [_chunk_of(c.quote_text, texts) for c in citations]
-        if (citations or anchor) and all(resolved) and (not anchor or _chunk_of(anchor, texts)):
+        found = all(resolved) and (not anchor or _chunk_of(anchor, texts))
+        if (citations or anchor) and found and _targets_unchanged(targets):
             for citation, chunk_id in zip(citations, resolved, strict=True):
                 citation.source_chunk_id = chunk_id
             return output
@@ -52,6 +56,31 @@ def replay(kind: str, schema: type[BaseModel], chunks) -> BaseModel | None:
 
 def _chunk_of(quote: str, texts) -> str | None:
     return next((chunk_id for chunk_id, text in texts if match_quote(quote, text)), None)
+
+
+def target_texts(output: LlmDreamingResult, candidates) -> dict[str, str]:
+    """녹화에 남길 교체·삭제 대상 문장의 당시 텍스트 (`slug#s{n}` → 문장)."""
+    current = {
+        page.slug: {s["sentence_id"]: s["text"] for s in version.sentences_json}
+        for page, version in candidates
+    }
+    return {
+        f"{update.slug}#{op.sentence_id}": current[update.slug][op.sentence_id]
+        for update in output.updates
+        for op in update.ops
+        if op.op != "add"
+    }
+
+
+def _targets_unchanged(targets: dict[str, str]) -> bool:
+    """녹화 때와 위키가 달라(예: fixture 위키) 같은 번호의 다른 문장을 바꾸게 되면 재생하지 않음."""
+    for key, text in targets.items():
+        slug, sentence_id = key.split("#")
+        page = WikiPage.objects.filter(slug=slug).first()
+        sentences = current_version(page).sentences_json if page else []
+        if not any(s["sentence_id"] == sentence_id and s["text"] == text for s in sentences):
+            return False
+    return True
 
 
 def input_quote(chunks) -> str | None:
