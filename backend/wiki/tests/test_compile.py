@@ -8,6 +8,7 @@ from wiki.compiler.output import LlmCompileResult
 from wiki.compiler.service import compile_sources, load_sources
 from wiki.errors import CitationVerificationFailed, LlmOutputInvalid
 from wiki.models import WikiCitation, WikiPage, WikiVersion
+from wiki.versions import create_version, current_version
 
 DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
 SCHEMA_ID = "00000005-0000-4000-8000-000000000001"
@@ -190,3 +191,27 @@ def test_link_flattening_that_creates_a_marker_fails_the_page(demo, monkeypatch)
         {"slug": page.slug, "error_code": "CITATION_VERIFICATION_FAILED"}
     ]
     assert not WikiPage.objects.filter(slug=page.slug).exists()
+
+
+def test_same_body_with_different_citation_creates_new_version(demo):
+    page = WikiPage.objects.get(slug="rag")
+    v1 = current_version(page)
+    citations = [
+        (c.sentence_id, str(c.source_chunk_id), c.quote_text)
+        for c in WikiCitation.objects.filter(wiki_version=v1)
+    ]
+    sid, chunk_id, quote = citations[0]
+    other = WikiCitation.objects.exclude(source_chunk_id=chunk_id).first()
+    changed = [(sid, str(other.source_chunk_id), other.quote_text), *citations[1:]]
+    common = dict(
+        schema_id=v1.schema_id,
+        body_md=v1.body_md,
+        sentences=v1.sentences_json,
+        relations=set(),
+        metadata=v1.metadata_json,
+        change_summary="출처 교체",
+        author_type="proposal_accept",
+    )
+
+    assert create_version(page, citations=citations, **common) is None
+    assert create_version(page, citations=changed, **common).version_no == 2
