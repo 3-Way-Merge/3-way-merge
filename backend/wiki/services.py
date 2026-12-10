@@ -206,9 +206,11 @@ def _candidates(document, chunks) -> list[tuple[WikiPage, WikiVersion]]:
     return [(pages[i], current_version(pages[i])) for i in ids if i in pages]
 
 
-def _generate_dreaming(messages, document, chunks, candidates) -> LlmDreamingResult:
+def _generate_dreaming(messages, document, chunks, candidates, repair=False) -> LlmDreamingResult:
     if settings.USE_MOCK_LLM:
-        return mock.dreaming_result(document, chunks, [page for page, _ in candidates])
+        # 녹화가 지금 DB와 맞지 않아 수리 단계에 왔다면 같은 녹화를 다시 틀지 않는다
+        pages = [page for page, _ in candidates]
+        return mock.dreaming_result(document, chunks, pages, use_recording=not repair)
     try:
         return llm.invoke_structured(messages, LlmDreamingResult)
     except LlmOutputInvalid:
@@ -237,7 +239,7 @@ def _dream_one(version: SourceVersion, schema: WikiSchema, done: set[str]) -> di
         repair = prompt.build_repair_messages(
             messages, [(result.model_dump(), errors)], prompt.DREAMING_REPAIR
         )
-        result = _generate_dreaming(repair, version.document, chunks, candidates)
+        result = _generate_dreaming(repair, version.document, chunks, candidates, repair=True)
         errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
         if errors:
             raise CitationVerificationFailed()
