@@ -67,7 +67,7 @@
 | 항목 | 상태 | 풀리는 조건 |
 | --- | --- | --- |
 | Dreaming 실경로·챗봇·재색인 | `search_rag/contracts.py`가 `NotImplementedError` → Dreaming은 원문마다 실패, 재색인은 경고 로그만 | 김혜현 DB Mock 또는 ES(T16) 병합 |
-| 실제 LLM 품질·녹화 파일 | `LLM_API_KEY`가 비어 실제 호출을 하지 않음 | 키와 유료 호출 승인 → `record_llm` |
+| 실제 LLM 품질·녹화 파일 | 키는 넣었으나 유료 호출 승인 전이라 실제 호출을 하지 않음 | 키와 유료 호출 승인 → `record_llm` |
 | 수집·원문 조회 URL | `collector`·`search_rag`에 `urls.py` 없음 → `config/urls.py` 연결 대기 | 최수빈·김혜현 PR이 연결 한 줄을 요청 |
 | JWT 인증 | `collector/auth/`에 클래스 없음 | T14 PR → `DEFAULT_AUTHENTICATION_CLASSES`에 추가(DevBypass를 맨 앞에 두어야 미인증이 `401`) |
 | 운영 배포 | 운영 compose의 backend·nginx·airflow가 TODO, 엔트리포인트가 `runserver` | T20(최수빈). Nginx는 `Host`·`X-Forwarded-Proto` 전달 필요 |
