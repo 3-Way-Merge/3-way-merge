@@ -227,6 +227,11 @@ def _dream_one(version: SourceVersion, schema: WikiSchema, done: set[str]) -> di
         schema.rules_json, version.document, chunks, candidates, pages
     )
     result = _generate_dreaming(messages, version.document, chunks, candidates)
+    if settings.USE_MOCK_LLM:
+        # 녹화 재생은 녹화 당시 후보를 쓰므로, 지금 검색 결과에 없는 문서도 후보로 넣는다
+        known = {page.slug for page, _ in candidates}
+        extra = WikiPage.objects.filter(slug__in={u.slug for u in result.updates} - known)
+        candidates += [(page, current_version(page)) for page in extra]
     errors, new_pages = _check_dreaming(result, candidates, chunk_texts)
     if errors:
         repair = prompt.build_repair_messages(

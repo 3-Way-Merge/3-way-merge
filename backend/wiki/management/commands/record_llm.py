@@ -1,0 +1,65 @@
+"""실제 LLM 출력을 검증한 뒤 `seeds/llm_recordings/`에 녹화한다 (Mock 모드 시연용).
+
+녹화는 DB를 바꾸지 않는다. 출처 검증을 통과한 출력만 저장하며, Mock 모드는 모든 인용문을
+입력 청크에서 찾을 수 있을 때 이 녹화를 재생한다(`wiki/compiler/mock.py`).
+"""
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
+from collector.models import SourceChunk, SourceVersion
+from wiki import llm
+from wiki.compiler import mock, prompt
+from wiki.compiler.output import LlmCompileResult, LlmDreamingResult
+from wiki.compiler.service import check_pages, load_sources
+from wiki.models import WikiPage, WikiSchema
+from wiki.services import _check_dreaming, new_page_schema
+from wiki.versions import current_version
+
+
+class Command(BaseCommand):
+    help = "실제 LLM 출력을 검증해 녹화한다 (USE_MOCK_LLM=false, LLM_API_KEY 필요, 유료 호출 1회)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("kind", choices=["compile", "dreaming"])
+        parser.add_argument("--name", required=True, help="파일 이름 뒷부분 (예: initial)")
+        parser.add_argument("--documents", nargs="*", default=[], help="compile: 원문 문서 ID")
+        parser.add_argument("--schema", help="compile: 스키마 ID")
+        parser.add_argument("--source-version", help="dreaming: 원문 버전 ID")
+        parser.add_argument("--candidates", nargs="*", default=[], help="dreaming: 후보 slug")
+
+    def handle(self, *args, kind, name, **options):
+        if settings.USE_MOCK_LLM or not settings.LLM_API_KEY:
+            raise CommandError("USE_MOCK_LLM=false와 LLM_API_KEY가 있어야 녹화할 수 있습니다.")
+        pages = list(WikiPage.objects.order_by("title", "id"))
+        if kind == "compile":
+            sources = load_sources(options["documents"])
+            chunk_texts = {str(c.id): c.body_text for _, chunks in sources for c in chunks}
+            rules = WikiSchema.objects.get(pk=options["schema"]).rules_json
+            output = llm.invoke_structured(
+                prompt.build_messages(rules, sources, pages, {}), LlmCompileResult
+            )
+            failed = check_pages(output, chunk_texts, {})
+            errors = [f"{slug}: {e}" for slug, _, errs, _ in failed for e in errs]
+        else:
+            version = SourceVersion.objects.select_related("document").get(
+                pk=options["source_version"]
+            )
+            chunks = list(SourceChunk.objects.filter(source_version=version).order_by("ordinal"))
+            chunk_texts = {str(c.id): c.body_text for c in chunks}
+            candidates = [
+                (page, current_version(page))
+                for page in WikiPage.objects.filter(slug__in=options["candidates"])
+            ]
+            messages = prompt.build_dreaming_messages(
+                new_page_schema().rules_json, version.document, chunks, candidates, pages
+            )
+            output = llm.invoke_structured(messages, LlmDreamingResult)
+            errors, _ = _check_dreaming(output, candidates, chunk_texts)
+        if errors:
+            raise CommandError("검증을 통과하지 못해 녹화하지 않았습니다: " + " / ".join(errors))
+        mock.RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+        path = mock.RECORDINGS_DIR / f"{kind}-{name}.json"
+        exclude = {"invalid_pages"} if kind == "compile" else None
+        path.write_text(output.model_dump_json(indent=2, exclude=exclude) + "\n", encoding="utf-8")
+        self.stdout.write(f"녹화 저장: {path.name}")

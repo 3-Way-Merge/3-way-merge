@@ -1,0 +1,118 @@
+import uuid
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from wiki import llm
+from wiki.compiler import mock
+from wiki.compiler.output import LlmDreamingResult
+from wiki.compiler.service import compile_sources, load_sources
+from wiki.models import Proposal, WikiPage
+from wiki.services import run_dreaming
+from wiki.tests.test_dreaming import _add_source
+
+DOC_IDS = ["00000002-0000-4000-8000-000000000001", "00000002-0000-4000-8000-000000000002"]
+SCHEMA_ID = "00000005-0000-4000-8000-000000000001"
+
+
+@pytest.fixture
+def recordings(tmp_path, monkeypatch):
+    monkeypatch.setattr(mock, "RECORDINGS_DIR", tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def seeded(db):
+    call_command("loaddata", "demo", verbosity=0)
+
+
+def _recorded_compile():
+    """실제 LLM이 낸 것처럼, 다른 slug와 다른 환경의 청크 ID를 가진 출력."""
+    output = mock.compile_result(load_sources(DOC_IDS), {"sections": ["개요"]})
+    for page in output.pages:
+        page.slug = f"recorded-{page.slug}"
+        for sentence in page.sentences:
+            for citation in sentence.citations:
+                citation.source_chunk_id = str(uuid.uuid4())
+    return output
+
+
+def test_compile_replays_recording_with_chunk_ids_resolved_by_quote(seeded, recordings):
+    (recordings / "compile-initial.json").write_text(_recorded_compile().model_dump_json())
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 2 and summary["failed_pages"] == []
+    assert WikiPage.objects.filter(slug__startswith="recorded-").count() == 2
+
+
+def test_recording_whose_quotes_are_not_in_input_falls_back_to_mechanical(seeded, recordings):
+    output = _recorded_compile()
+    output.pages[0].sentences[0].citations[0].quote_text = "입력 원문 어디에도 없는 문장입니다."
+    (recordings / "compile-initial.json").write_text(output.model_dump_json())
+
+    compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert not WikiPage.objects.filter(slug__startswith="recorded-").exists()
+    assert WikiPage.objects.filter(slug__startswith="doc-").count() == 2
+
+
+def test_dreaming_replays_conflict_recording_even_without_search_hits(seeded, recordings):
+    version = _add_source("04-conflict-chunk-size.md")
+    quote = version.sourcechunk_set.get(ordinal=2).body_text.split(". ")[0] + "."
+    recorded = LlmDreamingResult.model_validate(
+        {
+            "relevant": True,
+            "updates": [
+                {
+                    "slug": "chunking",
+                    "change_summary": "청크 크기 권장값 갱신",
+                    "ops": [
+                        {
+                            "op": "replace",
+                            "sentence_id": "s1",
+                            "section_title": None,
+                            "text": "최근 벤치마크는 더 작은 청크를 권한다.",
+                            "citations": [{"source_chunk_id": "old-env-id", "quote_text": quote}],
+                        }
+                    ],
+                }
+            ],
+            "new_pages": [],
+        }
+    )
+    (recordings / "dreaming-conflict.json").write_text(recorded.model_dump_json())
+
+    summary = run_dreaming()
+
+    assert summary["proposals_created"] == 1
+    assert Proposal.objects.get().wiki_page.slug == "chunking"
+
+
+def test_record_llm_saves_only_verified_output(seeded, recordings, settings, monkeypatch):
+    settings.USE_MOCK_LLM = False
+    settings.LLM_API_KEY = "test-key"
+    good = mock.compile_result(load_sources(DOC_IDS), {"sections": ["개요"]})
+    monkeypatch.setattr(llm, "invoke_structured", lambda messages, schema: good)
+
+    call_command(
+        "record_llm", "compile", "--name", "initial", "--documents", *DOC_IDS, "--schema", SCHEMA_ID
+    )
+
+    assert (recordings / "compile-initial.json").exists()
+    assert WikiPage.objects.filter(slug__startswith="doc-").count() == 0  # DB는 그대로
+
+    bad = mock.compile_result(load_sources(DOC_IDS), {"sections": ["개요"]})
+    bad.pages[0].sentences[0].citations[0].quote_text = "원문에 없는 위조 인용문입니다만 깁니다."
+    monkeypatch.setattr(llm, "invoke_structured", lambda messages, schema: bad)
+    with pytest.raises(CommandError, match="검증을 통과하지 못해"):
+        call_command(
+            "record_llm", "compile", "--name", "bad", "--documents", *DOC_IDS, "--schema", SCHEMA_ID
+        )
+    assert not (recordings / "compile-bad.json").exists()
+
+
+def test_record_llm_refuses_mock_mode(db):
+    with pytest.raises(CommandError, match="LLM_API_KEY"):
+        call_command("record_llm", "compile", "--name", "x")
