@@ -31,7 +31,7 @@ def create_version(
     author_type: str,
     skip_unchanged: bool = True,
 ) -> WikiVersion | None:
-    """새 버전을 만들고 page를 저장한다. 본문·metadata·관계가 현재 버전과 같으면 None.
+    """새 버전을 만들고 page를 저장한다. 본문·인용·metadata·관계가 현재 버전과 같으면 None.
 
     `skip_unchanged=False`면 내용이 같아도 새 버전을 만든다(사용자가 명시한 롤백 이력).
 
@@ -45,6 +45,8 @@ def create_version(
         and current.body_md == body_md
         and current.metadata_json == metadata
         and relations_of(current) == relations
+        # 출처만 바뀐 변경(같은 문장의 근거 교체)도 새 버전이다
+        and citations_of(current) == set(citations)
     ):
         return None
     version = WikiVersion.objects.create(
@@ -68,6 +70,14 @@ def create_version(
     page.save()
     transaction.on_commit(partial(_reindex, page.pk))
     return version
+
+
+def citations_of(version: WikiVersion) -> set[tuple[str, str, str]]:
+    rows = WikiCitation.objects.filter(wiki_version=version)
+    return {
+        (s, str(c), q)
+        for s, c, q in rows.values_list("sentence_id", "source_chunk_id", "quote_text")
+    }
 
 
 def relations_of(version: WikiVersion) -> set[tuple[str, str]]:
