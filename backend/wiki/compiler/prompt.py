@@ -35,17 +35,22 @@ def build_messages(rules: dict, sources, pages, related_bodies: dict[str, str]):
     return [("system", SYSTEM), ("human", "\n\n".join(parts))]
 
 
-def build_repair_messages(messages, failed: list[tuple[dict, list[str]]]):
-    """검증에 실패한 문서와 오류를 보여 주고 같은 slug로 다시 쓰게 한다."""
+COMPILE_REPAIR = "아래 문서가 출처 검증에 실패했다. 오류를 고쳐 같은 slug의 문서만 다시 출력하라."
+DREAMING_REPAIR = (
+    "아래 응답이 검증에 실패했다. 오류를 고친 전체 응답(relevant·updates·new_pages)을 다시 "
+    "출력하라. 오류가 없는 항목은 그대로 둔다."
+)
+
+
+def build_repair_messages(
+    messages, failed: list[tuple[dict, list[str]]], instruction=COMPILE_REPAIR
+):
+    """검증에 실패한 출력과 오류를 보여 주고 다시 쓰게 한다."""
     report = "\n\n".join(
         json.dumps(page, ensure_ascii=False) + "\n오류:\n- " + "\n- ".join(errors)
         for page, errors in failed
     )
-    request = (
-        "아래 문서가 출처 검증에 실패했다. 오류를 고쳐 같은 slug의 문서만 다시 출력하라.\n\n"
-        + report
-    )
-    return [*messages, ("human", request)]
+    return [*messages, ("human", f"{instruction}\n\n{report}")]
 
 
 DREAMING_SYSTEM = """너는 기존 위키를 새 원문으로 갱신하는 편집자다. 아래 규칙을 지켜 답한다.

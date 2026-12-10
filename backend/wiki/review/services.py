@@ -43,7 +43,8 @@ def rollback(page_id, version_no: int) -> WikiPage:
             author_type=WikiVersion.AuthorType.ROLLBACK,
         )
         if version is None:
-            page.refresh_from_db()
+            # 본문이 같아 새 버전이 없어도, 되돌린 버전 기준의 보호 표시는 남긴다
+            page.save(update_fields=["user_edited", "updated_at"])
     return page
 
 
