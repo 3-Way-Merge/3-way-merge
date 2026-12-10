@@ -5,7 +5,7 @@
 
 > **기준 문서**: `docs/DB_SPEC.md`(테이블·컬럼), `docs/SPEC.md` §5·§6.2·§7·§8(외부 연동·색인·API·가공 규칙), `docs/contracts/api_examples.json`(응답 필드). 위키 쪽 코드 근거는 `main`(PR #9~#14 병합)입니다.
 >
-> **샘플**: 외부 소스 수치는 2026-12-10T00:22~00:25Z(UTC)에 확인했습니다. 요청은 일반 User-Agent로 호스트마다 3회 이내만 보냈고, 받은 응답은 저장소에 넣지 않았습니다 [확인]. 근거의 `계산`은 확인한 수치로 계산한 값입니다.
+> **샘플**: 외부 소스 수치는 2026-12-10T00:22~00:25Z(UTC)에 확인했습니다. 요청은 일반 User-Agent로 호스트마다 3회 이내만 보냈고 받은 응답은 저장소에 넣지 않았습니다 [확인]. 근거의 `계산`은 확인한 수치로 계산한 값입니다.
 >
 > **다른 절과의 기준**: 화면 값의 출처는 → 2절(2.6), AI 호출 수와 데이터 양의 하루 추정은 → 4절(4.5), 처리·재시도 순서는 → 4절(4.4), 결정은 → 6절 DR 번호가 기준입니다. 비용 단가는 공식 가격표 확인이 필요합니다 [미확인].
 
@@ -13,7 +13,7 @@
 
 | ID | 소스 | 서비스에서 맡는 역할 (`source_type`·채널) | 수집 방법 → 작업 | 판정 | 담당 |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Notion API | 개인 필기, `notion` | `POST /api/sources/notion/`로 수집 Job(collect)을 만들고, 이후 `last_edited_time` 기준으로 증분 수집(T19). 증분 수집을 부르는 DAG·엔드포인트는 아직 없음 [확인] | 조건부 가능. 실제 호출 없이 공식 문서만 확인 [확인] | 최수빈 |
+| D1 | Notion API | 개인 필기, `notion` | `POST /api/sources/notion/`로 수집 Job(collect)을 만들고 이후 `last_edited_time` 기준으로 증분 수집(T19). 증분 수집을 부르는 DAG·엔드포인트는 아직 없음 [확인] | 조건부 가능. 실제 호출 없이 공식 문서만 확인 [확인] | 최수빈 |
 | D2 | 단건 입력(URL·PDF·텍스트) | 사용자가 직접 넣는 기사·문서, `url`·`pdf`·`text` | `POST /api/sources/upload/` → 수집 Job(collect) | 사용자 입력이라 외부 샘플 확인 대상이 아님 | 최수빈 |
 | D3 | arXiv API | `arxiv` 채널의 주 경로, `topic_auto` | 토픽 수집 DAG(`topic_collect`, KST 02:00, → 6절 DR18) → 토픽 Job(topic) | 가능 [확인] | 최수빈 |
 | D4 | arXiv RSS (`cs.CL`) | D3 장애 때 대체하거나 `rss` 채널 시연에 쓰는 보조 경로 | D3과 같음 | 조건부 가능 [확인] | 최수빈 |
@@ -75,8 +75,8 @@
 | 발표 시점 데이터 양 | 시드는 원문 5건(fixture 2건 + 시연 입력 3건), 위키 5건, ES 섹션 14건입니다 [확인]. Notion 시연 5페이지 수집은 API 호출 약 35회입니다 [가정: 계산]. arXiv 토픽 1개는 첫 실행(최근 7일 창)에 후보 약 33건, 이후 발표일마다 약 6.6건이 필터에 들어갑니다 [확인: 계산]. 필터 통과 수는 [미확인]이고, 하루 증가량·12/17~12/20 합계·전체 크기는 → 4절(4.5)이 기준입니다. 시연하는 밤에 RAG 관련 새 글이 0건일 수 있으므로 Dreaming 시연은 시드 3건으로 준비합니다 [가정] |
 | 화면 항목 | S08 채널 선택지는 RSS·arXiv만 두고 `news`는 팀 결정(→ 6절 DR19) 전까지 "미지원"으로 표시합니다 [가정]. S09의 날짜는 "수집일"로 이름 붙입니다(논문 제출일이 아님). S03 출처 팝오버에서는 GeekNews 근거가 원문 기사가 아니라 요약이라는 점을 표시합니다 [가정]. S04는 새 원문이 없던 밤에도 0건으로 표시합니다 [확인: `backend/wiki/services.py`, `backend/wiki/review/services.py`, PR #12·#13] |
 | 중복 기준 | arXiv `external_id`에서 `vN`을 떼므로 API로 받은 것과 RSS로 받은 것이 같은 문서가 됩니다 [가정]. 여러 매체가 같은 사건을 다룬 기사는 키 제약으로 막을 수 없어 LLM 신규성 필터(FR-04)가 걸러야 합니다 [확인]. Notion 이미지의 서명 URL은 로컬 경로로 바꾼 뒤 `content_hash`를 계산합니다(→ 3.4) [가정] |
-| 날짜 기준 | 원천마다 시간대가 다릅니다(arXiv `Z`, arXiv RSS `-0500`, GeekNews `+09:00`) [확인]. 저장하기 전에 모두 UTC로 바꾸고, 화면에서만 KST로 표시합니다 [확인: `AGENTS.md` §5]. 원천 시각(제출·게시·편집)은 `source_version.metadata_json`에 둡니다 [가정]. 화면의 "수집일"은 인용한 원문 **버전**의 수집 시각(`source_version.created_at`)으로 통일합니다. S03 팝오버·S05 근거는 `GET /api/chunks/{chunk_id}/`의 `version_collected_at`(PR #15에서 계약 예시에 추가 제안), S09 타임라인은 `…/versions/`의 `sources[].collected_at`을 씁니다(→ 6절 DR16). 문서 최초 수집 시각(`document.collected_at`)은 원문을 다시 수집한 경우에만 함께 보입니다 [가정: T07 구현, 최수빈·김혜현 검토]. 월요일에 처음 수집한 문서를 수요일에 다시 수집해 v2를 인용했다면 수집일은 수요일입니다. ES `citations.collected_at`도 버전 시각을 쓰는 것이 맞습니다 [가정: 김혜현] |
-| 표시 범위 | arXiv는 제목·저자·초록까지만 쓰고 PDF는 저장하지 않습니다. 원본 링크는 abs 페이지입니다 [가정: 확인한 이용 조건에 따른 설계]. GeekNews는 요약까지만 쓰고 원문 기사는 크롤링하지 않으며 학습에도 쓰지 않습니다 [가정]. 위키를 한국어로 써도 `quote_text`는 영어 원문에서 잘라 낸 구간 그대로 저장되고, 그래야 인용 일치 검증(정규화 후 부분 문자열)을 통과합니다 [확인: `docs/SPEC.md` §8.1] |
+| 날짜 기준 | 원천마다 시간대가 다릅니다(arXiv `Z`, arXiv RSS `-0500`, GeekNews `+09:00`) [확인]. 저장하기 전에 모두 UTC로 바꾸고 화면에서만 KST로 표시합니다 [확인: `AGENTS.md` §5]. 원천 시각(제출·게시·편집)은 `source_version.metadata_json`에 둡니다 [가정]. 화면의 "수집일"은 인용한 원문 **버전**의 수집 시각(`source_version.created_at`)으로 통일합니다. S03 팝오버·S05 근거는 `GET /api/chunks/{chunk_id}/`의 `version_collected_at`(PR #15에서 계약 예시에 추가 제안), S09 타임라인은 `…/versions/`의 `sources[].collected_at`을 씁니다(→ 6절 DR16). 문서 최초 수집 시각(`document.collected_at`)은 원문을 다시 수집한 경우에만 함께 보입니다 [가정: T07 구현, 최수빈·김혜현 검토]. 월요일에 처음 수집한 문서를 수요일에 다시 수집해 v2를 인용했다면 수집일은 수요일입니다. ES `citations.collected_at`도 버전 시각을 쓰는 것이 맞습니다 [가정: 김혜현] |
+| 표시 범위 | arXiv는 제목·저자·초록까지만 쓰고 PDF는 저장하지 않습니다. 원본 링크는 abs 페이지입니다 [가정: 확인한 이용 조건에 따른 설계]. GeekNews는 요약까지만 쓰고 원문 기사는 크롤링하지 않으며 학습에도 쓰지 않습니다 [가정]. 위키를 한국어로 써도 `quote_text`는 영어 원문에서 잘라 낸 구간 그대로 저장됩니다. 그래야 인용 일치 검증(정규화 후 부분 문자열)을 통과합니다 [확인: `docs/SPEC.md` §8.1] |
 | 초기 적재 | `loaddata demo`로 시드 사용자 1명, 프리셋 스키마 3종(`개념 위키`·`논문 리서치`·`이슈 브리핑`, 모두 revision 1), 원문 2건(버전 2건·청크 14개), 위키 5건(버전 5건·인용 33건)을 넣습니다 [확인: `backend/seeds/demo.json`]. 프리셋은 데이터 마이그레이션 없이 이 fixture로만 들어갑니다 [확인: `backend/*/migrations/`]. 그래서 fixture 없이 시작하면 S02에 고를 스키마가 없고, 컴파일 이력도 없으면 Dreaming은 새 문서 스키마(→ 6절 DR13. 같은 이름의 개정판이 생겨도 가장 낮은 revision을 씀)를 정하지 못해 Job이 실패합니다 [확인: `backend/wiki/services.py` `new_page_schema`]. fixture 적재는 재색인을 부르지 않으므로 ES 구현(T16) 뒤에는 위키 5건을 따로 재색인해야 합니다(→ 3.8) [확인]. 토픽 첫 실행은 arXiv 최근 7일 창을 받습니다 [가정] |
 
 ## 3.4 원본 데이터: 저장 항목·식별자·시각·중복 기준
@@ -223,7 +223,7 @@ erDiagram
 
 | 구분 | 테이블 | 성질 |
 | --- | --- | --- |
-| 원본(외부·사용자 입력) | `topic`, `source_document`, `source_version`, `source_chunk` | 수집한 그대로 두며, `source_version`과 그 청크는 불변입니다 [확인] |
+| 원본(외부·사용자 입력) | `topic`, `source_document`, `source_version`, `source_chunk` | 수집한 그대로 두며 `source_version`과 그 청크는 불변입니다 [확인] |
 | 가공(LLM·코드 결과) | `wiki_schema`, `wiki_page`, `wiki_version`, `wiki_citation`, `wiki_relation`, `proposal` | 위키 이력(`wiki_version`·`wiki_citation`·`wiki_relation`)과 스키마 개정(`wiki_schema`)은 행을 추가만 합니다. 갱신하는 것은 `wiki_page`(현재 버전 번호·보호 표시·갱신 시각)와 `proposal.status`뿐입니다 [확인: `docs/DB_SPEC.md`, `docs/SPEC.md` §7.2] |
 | 운영·집계 | `job`(`result_summary` = 정기 집계, `created_at`·`started_at` = 버려진 Job 판별), `chat_log`(RAG 기록·평가) | 다른 테이블과 FK가 없습니다 [확인] |
 | 12 테이블 밖 | Django 기본 사용자 테이블(S01, 시드 사용자 1명), Airflow 메타데이터 DB `airflow`(따로 분리) | [확인: `backend/seeds/demo.json`, `infra/scripts/init-airflow-db.sql`] |
@@ -236,11 +236,11 @@ erDiagram
 | 가공 결과 | 과제 요소 | 저장 위치·항목 | 만드는 작업 | 생성 시점 |
 | --- | --- | --- | --- | --- |
 | 개념 위키 문서·버전 | 실시간 가공 | `wiki_page`(`slug`, `title`, `current_version_no`, `user_edited`), `wiki_version`(`body_md`, `sentences_json`, `change_summary`, `author_type`, `metadata_json.category`) | 컴파일 Job, Dreaming Job, 직접 편집, 제안 수락, 롤백 | 요청 시, 매일 KST 03:00 |
-| 문장 출처 | 출처 무결성 | `wiki_citation`(`sentence_id`, `source_chunk_id`, `quote_text`). 코드 검증을 통과한 것만 저장합니다. `quote_text`는 LLM이 쓴 문자열이 아니라 원문에서 잘라 낸 구간이며, 원문이 NFD여도 그대로 저장합니다(→ 6절 DR4) [확인: `docs/SPEC.md` §8.1] | 위와 같음 | 버전과 같은 트랜잭션 |
+| 문장 출처 | 출처 무결성 | `wiki_citation`(`sentence_id`, `source_chunk_id`, `quote_text`). 코드 검증을 통과한 것만 저장합니다. `quote_text`는 LLM이 쓴 문자열이 아니라 원문에서 잘라 낸 구간이며 원문이 NFD여도 그대로 저장합니다(→ 6절 DR4) [확인: `docs/SPEC.md` §8.1] | 위와 같음 | 버전과 같은 트랜잭션 |
 | 정리 규칙 개정 | 실시간 가공 | `wiki_schema`(`name`, `mode=chat`, `revision`, `rules_json`). 턴마다 새 행을 만들고 기준 스키마는 바꾸지 않습니다(→ 6절 DR14) [확인] | 대화형 스키마 턴(LLM 호출 수 → 4절(4.5)), `POST /api/schemas/` | 요청 시 |
 | 내부 링크 | 추천 | `wiki_version.body_md` 안의 `[[slug\|제목]]`. 링크를 넣고 푼 최종 본문의 마커가 검증한 문장과 달라지면 그 문서는 저장하지 않습니다 [확인: `docs/SPEC.md` §8.1] | 컴파일·Dreaming 새 문서 저장 직전(FR-08) | 컴파일 시, Dreaming이 새 문서를 만들 때 |
 | 문서 간 관계 | 추천 | `wiki_relation`(`target_page_id`, `relation_type`) | 컴파일(`relations`) | 버전 생성 시. 이를 보여 주는 API·화면은 없음(O04는 Could) [확인] |
-| 변경 제안 | Agent 결과 | `proposal`(`reason`, `candidate_json`, `status`). `candidate_json.source_version_id`는 제안을 만든 원문 버전이며, 원문별 트랜잭션 안에서 함께 기록돼 Dreaming 처리 기록이 됩니다 [확인: `docs/DB_SPEC.md` §9, `docs/SPEC.md` §8.2] | Dreaming Job | KST 03:00 |
+| 변경 제안 | Agent 결과 | `proposal`(`reason`, `candidate_json`, `status`). `candidate_json.source_version_id`는 제안을 만든 원문 버전이며 원문별 트랜잭션 안에서 함께 기록돼 Dreaming 처리 기록이 됩니다 [확인: `docs/DB_SPEC.md` §9, `docs/SPEC.md` §8.2] | Dreaming Job | KST 03:00 |
 | 모닝 브리핑 집계 | 정기 집계 | `job.result_summary`(`job_type=dreaming`): `sources_read`, `pages_updated`, `proposals_created`, `wiki_version_ids` 등 8키 [확인: `docs/DB_SPEC.md` §10] | Dreaming Job | KST 03:00 실행이 끝날 때 |
 | 이슈 타임라인 | 기간 분석 | 따로 저장하지 않고 `wiki_version`, `wiki_citation`, `source_version.created_at`에서 계산합니다(→ 6절 DR16) [확인: `backend/wiki/review/services.py`, PR #14] | 버전 목록 API | 조회할 때 |
 | 검색 색인 | 검색 | ES `wiki_sections`(→ 3.8) | 재색인 | 버전 저장 커밋 직후 |
@@ -280,7 +280,7 @@ erDiagram
 | 기간 필드 (`date`) | `citations.collected_at` 하나뿐이고 매핑 타입이 아직 없어 `date`로 하자고 제안합니다 [가정]. 검색에서 기간으로 거르라는 요구는 없고, 기간 분석(S09)은 PostgreSQL에서 합니다 [확인] |
 | 표시용 필드 | `citations[]`(`source_chunk_id`, `quote_text`, `original_url`, `collected_at`)는 RAG 출처와 `search_wiki` 반환값으로 쓰입니다 [확인: `docs/SPEC.md` §6.2]. `backend/search_rag/contracts.py`의 반환 예시에는 `collected_at`이 빠져 있어 맞춰야 합니다 [확인] |
 | 문서 ID | 명세에 없습니다 [미확인]. `{wiki_page_id}:{섹션 순번}`처럼 결정적인 ID를 쓰면 재색인이 겹쳐도 중복 문서가 생기지 않습니다 [가정: 제안] |
-| 동기화 기준 | PostgreSQL이 SoT입니다. 버전을 쓰는 5개 경로(컴파일, 직접 편집, 롤백, 제안 수락, Dreaming 자동 반영)가 모두 `create_version`을 거치고, 커밋 직후(`on_commit`) `reindex_wiki_page`를 부릅니다(→ 6절 DR9) [확인: `backend/wiki/versions.py`, PR #9]. 롤백은 대상 내용이 현재와 같아도 `rollback` 버전과 재색인을 남깁니다 [확인: PR #11]. 색인된 섹션의 `version_id`가 그 문서 현재 버전의 id와 같으면 동기화된 것입니다 |
+| 동기화 기준 | PostgreSQL이 SoT입니다. 버전을 쓰는 5개 경로(컴파일, 직접 편집, 롤백, 제안 수락, Dreaming 자동 반영)가 모두 `create_version`을 거치고 커밋 직후(`on_commit`) `reindex_wiki_page`를 부릅니다(→ 6절 DR9) [확인: `backend/wiki/versions.py`, PR #9]. 롤백은 대상 내용이 현재와 같아도 `rollback` 버전과 재색인을 남깁니다 [확인: PR #11]. 색인된 섹션의 `version_id`가 그 문서 현재 버전의 id와 같으면 동기화된 것입니다 |
 | 삭제 처리 | 재색인할 때 같은 `wiki_page_id`의 구버전 섹션을 지우고 최신 섹션을 넣습니다 [확인: `docs/SPEC.md` §3 #13]. 그래서 새 버전에서 빠진 섹션도 색인에서 사라집니다. 위키 문서를 삭제하는 API는 없습니다 [확인] |
 | 다시 만들기 | 임베딩 모델이나 차원을 바꾸거나, ES 데이터를 잃었거나, 시드를 적재한 뒤에는 모든 문서를 다시 색인해야 합니다 [확인: `docs/SPEC.md` §5]. 이를 한 번에 하는 명령이나 엔드포인트는 아직 없습니다(`job_type=reindex`는 있으나 시작하는 경로가 없음) [확인]. 그대로 두면 ES 구현 뒤 Dreaming의 후보 탐색(`search_wiki`)이 시드 위키를 찾지 못합니다 [가정]. 지금은 `search_wiki` 자체가 `NotImplementedError`라 김혜현의 DB Mock이 병합되기 전까지 Dreaming 실경로는 원문마다 실패합니다 [확인: `backend/search_rag/contracts.py`] |
 | 매핑·이미지 | `docs/contracts/es_wiki_sections_mapping.json`은 아직 작성되지 않았습니다 [확인]. 로컬 환경은 ES 8.15.3에 Nori 플러그인을 넣은 이미지를 쓰지만, 운영 compose(`infra/docker-compose.prod.yml`)는 Nori가 없는 공식 이미지입니다 [확인]. OOM이 반복되면 Plan B `pgvector`로 바꾸되 계약 함수는 그대로 둡니다 [확인: `AGENTS.md` §8] |
@@ -315,7 +315,7 @@ erDiagram
 | 중복 수집 | UNIQUE 제약 때문에 새 행이 생기지 않습니다. 업로드는 `409 DUPLICATE_SOURCE`를 돌려줍니다 | [확인] |
 | 관련 없는 원문, 같은 사건의 중복 기사 | 적재 전에 LLM 관련도·신규성 필터가 거르고(FR-04), 적재 뒤에는 Dreaming이 `relevant=false`인 원문을 무시합니다 | [확인: `docs/SPEC.md` §1 FR-04, §8.4] |
 | LLM 응답 파손·거부·잘림 | 모두 `LLM_OUTPUT_INVALID`입니다. 컴파일은 재호출로도 응답 전체를 해석하지 못하면 Job이 실패하고 위키는 바뀌지 않습니다. 한 문서만 키·자료형이 틀리면 그 문서만 떼어 수리합니다. Dreaming은 그 원문만 실패합니다 | [확인: `docs/SPEC.md` §8.1, `backend/wiki/llm.py`] |
-| 인용 검증 실패 | 마커가 없는 본문, 마커로 끝나지 않는 서술 줄, 링크를 넣고 푼 뒤 마커가 바뀐 본문도 실패로 봅니다. 수리는 한 번뿐이고, 수리가 깨져도 이미 통과한 문서는 저장합니다. 끝내 실패한 문서는 `failed_pages`에 남기고 이전 승인본을 유지하며, 통과 0건이면 Job이 `CITATION_VERIFICATION_FAILED`입니다(→ 6절 DR5). Dreaming은 수리 뒤에도 실패하거나 붙인 문장이 마커로 다시 읽히지 않으면 그 원문을 반영하지 않습니다. 호출 상한은 → 4절(4.5) | [확인: `docs/SPEC.md` §8.1·§8.2] |
+| 인용 검증 실패 | 마커가 없는 본문, 마커로 끝나지 않는 서술 줄, 링크를 넣고 푼 뒤 마커가 바뀐 본문도 실패로 봅니다. 수리는 한 번뿐이고 수리가 깨져도 이미 통과한 문서는 저장합니다. 끝내 실패한 문서는 `failed_pages`에 남기고 이전 승인본을 유지하며, 통과 0건이면 Job이 `CITATION_VERIFICATION_FAILED`입니다(→ 6절 DR5). Dreaming은 수리 뒤에도 실패하거나 붙인 문장이 마커로 다시 읽히지 않으면 그 원문을 반영하지 않습니다. 호출 상한은 → 4절(4.5) | [확인: `docs/SPEC.md` §8.1·§8.2] |
 | Dreaming 일부 원문 실패 | 원문 하나가 트랜잭션 하나라 실패한 원문은 인용·제안을 남기지 않고(Job 집계의 `failed_source_version_ids`에만 기록), 다음 실행에서 다시 고릅니다. 처리할 원문이 있었는데 성공 0건이면 Job이 실패합니다 | [확인: `docs/SPEC.md` §8.2] |
 | DAG가 꺼져 있거나 하룻밤을 건너뜀 | 로컬 환경은 DAG가 일시정지 상태로 생성되므로 직접 켜야 합니다. `catchup=False`라 건너뛴 밤을 소급 실행하지 않지만, Dreaming은 문서별 최신 버전 중 처리하지 않은 것을 모두 고르므로 다음 실행이 밀린 원문을 처리합니다. 밀린 사이 같은 문서에 v1·v2가 쌓였으면 v2만 고르고, v1은 처리 전이라 v1과 같은 문단도 빼지 않고 v2 전체를 대조합니다(이미 처리한 이전 버전과 같은 문단만 뺌) | [확인: `infra/docker-compose.yml`, `backend/dags/`, `backend/wiki/services.py` `select_sources`·`_new_chunks`] |
 | 워커 재시작으로 남은 `queued`·`running` Job | 같은 `job_type`·`input_hash`로 다시 시작할 때 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job을 `failed`(`INTERNAL_ERROR`)로 정리하고 새 Job을 시작합니다. 조회·정리·생성은 advisory lock으로 묶여 동시 요청도 Job 하나만 만듭니다(컴파일·Dreaming 공통). 다시 요청하지 않으면 그 행은 그대로 남습니다. Dreaming이 도중에 멈춰도 커밋한 원문은 인용이나 `candidate_json.source_version_id`로 처리 기록이 남아 같은 제안이 다시 생기지 않습니다(노이즈 원문은 다시 판정만 함) | [확인: `backend/wiki/jobs.py`(PR #10), `docs/DB_SPEC.md` §10, `docs/SPEC.md` §5·§8.2] |

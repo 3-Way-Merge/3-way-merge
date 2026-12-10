@@ -36,7 +36,7 @@
 | FR-13 | 모닝 브리핑 카드 | S04 | `GET /api/briefing/latest/` | `job.result_summary`(`dreaming`) | Dreaming Job 집계 | API는 PR #13 [확인] |
 | FR-16 | 이슈 변천사 타임라인 | S09 | `GET /api/wiki/pages/{page_id}/versions/`의 `sources` | `wiki_version`·`wiki_citation`·`source_version` | 없음 (조회 시 계산) | API는 PR #14 [확인] |
 
-FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3분 시연과 12/11·12/16 통합 시나리오에 들어 있습니다. 등급은 P1로 두고 일정·컷라인에서만 Must처럼 다루자는 안(DR22)이 있으며, 등급을 올릴지는 팀이 정합니다 [미확인].
+FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3분 시연과 12/11·12/16 통합 시나리오에 들어 있습니다. 등급은 P1로 두고 일정·컷라인에서만 Must처럼 다루자는 안(DR22)이 있으며 등급을 올릴지는 팀이 정합니다 [미확인].
 
 **Could: 여유가 있을 때**
 
@@ -64,7 +64,7 @@ FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3
 
 **M1 · FR-02 Notion 수집** (S02, 수집 Job)
 - **As a** 사용자 **I want** Notion 공부 노트 페이지 주소를 넣어 노트를 가져오기를 **so that** 다시 옮겨 적지 않고 위키 재료로 쓸 수 있다.
-- 등록하면 바로 `202`와 `job_id`를 받고, S02 진행 표시가 2~3초마다 대기 중 → 처리 중 → 완료/실패로 바뀝니다.
+- 등록하면 바로 `202`와 `job_id`를 받고 S02 진행 표시가 2~3초마다 대기 중 → 처리 중 → 완료/실패로 바뀝니다.
 - 제목·문단·리스트·코드·토글·이미지는 마크다운으로, 표·콜아웃·동기화 블록은 평문으로 남습니다. 이미지는 `LOCAL_MEDIA_ROOT`의 영구 경로로 보입니다. 시연 Notion 5건에서 이미지·링크 누락이 0건이어야 합니다 (#2).
 - 토큰이 틀리거나 페이지 권한이 없으면 `NOTION_AUTH_ERROR` 문구가 보입니다. 등록 요청에서 바로 걸리면 `400` 응답으로, 수집 도중에 걸리면 Job `failed`의 `error_message`로 옵니다 [확인: `docs/contracts/api_examples.json`, `docs/SPEC.md` §5]. 어느 경로든 토큰 값은 화면·응답·로그에 나오지 않습니다 (`AGENTS.md` §5).
 - (MVP 2, T19) Notion에서 고친 페이지만 다시 수집합니다. `latest_version_no`가 1 늘고 v1 스냅샷은 그대로입니다 (#4).
@@ -86,10 +86,10 @@ FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3
 **M4 · FR-07 비동기 컴파일과 출처 검증** (S02 → S03, 컴파일 Job)
 - **As a** 사용자 **I want** 고른 원문을 위키로 컴파일하되 원문에 없는 내용은 반영되지 않기를 **so that** 위키의 모든 출처 문장을 원문으로 확인할 수 있다.
 - 시작하면 바로 `202`와 `job_id`를 받습니다. 진행 표시는 `queued → running → succeeded | failed` 순서로 바뀝니다 (#12).
-- `succeeded`면 `pages_created`·`pages_updated`가 보이고, `wiki_page_ids`의 첫 문서로 S03이 자동으로 열립니다.
+- `succeeded`면 `pages_created`·`pages_updated`가 보이고 `wiki_page_ids`의 첫 문서로 S03이 자동으로 열립니다.
 - 다음 문서는 위키에 반영하지 않습니다 (#6~#8). 없는 `source_chunk_id`를 쓴 문서, 원문과 다른 `quote_text`를 쓴 문서(정규화 후 부분 문자열이 아니거나 10자 미만), 출처 마커가 하나도 없거나 소제목·빈 줄·코드·표 구분선이 아닌데 마커로 끝나지 않는 줄(출처 없는 서술)이 있는 문서입니다. 링크를 넣은 최종 본문의 마커가 검증한 문장과 달라진 문서도 반영하지 않습니다.
 - 실패한 문서만 오류 목록과 함께 한 번 고쳐 쓰게 합니다. 그래도 실패한 문서는 `failed_pages`(`slug`, `error_code`)로 보입니다. `error_code`는 `CITATION_VERIFICATION_FAILED`(출처), `LLM_OUTPUT_INVALID`(그 문서만 키 누락·자료형 오류), `VERSION_CONFLICT`(LLM을 기다리는 동안 그 문서가 편집됨) 중 하나입니다. 고쳐 쓰기가 실패해도 이미 통과한 문서는 저장됩니다 (DR5).
-- 통과한 문서가 0건이면 Job이 `failed`가 되고 `CITATION_VERIFICATION_FAILED` 문구가 보이며, S03의 기존 문서 버전 번호는 그대로입니다. LLM 응답 전체를 두 번 연속 해석하지 못하면(응답 거부·출력 잘림 포함) `LLM_OUTPUT_INVALID`로 실패합니다.
+- 통과한 문서가 0건이면 Job이 `failed`가 되고 `CITATION_VERIFICATION_FAILED` 문구가 보이며 S03의 기존 문서 버전 번호는 그대로입니다. LLM 응답 전체를 두 번 연속 해석하지 못하면(응답 거부·출력 잘림 포함) `LLM_OUTPUT_INVALID`로 실패합니다.
 - 같은 입력(스키마·원문 최신 버전·모델)으로 연타하면, 앞 Job이 대기·실행 중인 동안 같은 `job_id`가 돌아옵니다. 동시에 눌러도 Job은 하나만 생깁니다. 버려진 Job의 처리는 2.3을 따릅니다.
 - LLM 호출은 문서 묶음당 최대 3회입니다(첫 호출, 해석 실패 시 재호출, 고쳐 쓰기 1회) [확인: `backend/wiki/compiler/service.py`]. 하루 호출 수는 4절(4.5)이 기준입니다.
 - **반영**: Job이 `succeeded`로 바뀐 폴링 응답을 받은 직후 S03에 보입니다. ES 재색인은 문서별 DB 커밋 직후에 실행합니다.
@@ -122,7 +122,7 @@ FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3
 - S05에는 `pending` 제안만 기준 버전이 최근인 순서로 보입니다. 제안마다 `wiki_page_title`, `reason`, `before_text`·`after_text`·`citations[].quote_text`가 3단으로 나옵니다.
 - 수락하면 응답의 `new_version_no`가 문서의 현재 버전이 됩니다. 기준 버전 뒤에 다른 제안이 수락됐더라도 대상 문장이 같으면 수락됩니다 (#11, DR11).
 - 수락은 `candidate_json.op`대로 문장을 바꾸거나(`replace`), 지우거나(`delete`), 소제목 끝에 붙입니다(`add`). `delete`를 수락한 뒤에는 같은 번호의 중복 마커가 남아 있어도 그 문장이 되살아나지 않습니다 [확인: `backend/wiki/review/services.py`].
-- 거절하면 `new_version_no`가 `null`이고 위키는 그대로이며, 그 제안은 목록에서 빠집니다.
+- 거절하면 `new_version_no`가 `null`이고 위키는 그대로이며 그 제안은 목록에서 빠집니다.
 - 대상 문장이 바뀌었으면 `409 VERSION_CONFLICT`, 이미 처리된 제안이면 `409 PROPOSAL_NOT_PENDING` 문구가 보입니다.
 - **반영**: 수락 응답 직후 S03·S06에 새 버전이 보입니다. 재색인 뒤 같은 내용을 질문하면 챗봇이 새 문장을 근거로 답합니다 (IT04).
 
@@ -130,7 +130,7 @@ FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3
 - **As a** 사용자 **I want** 어제와 오늘 버전의 차이를 보고 잘못 바뀐 내용을 되돌리기를 **so that** 자동 갱신을 믿고 맡길 수 있다.
 - 버전 목록은 `version_no` 내림차순이며 `created_at`(KST)·`author_type`·`change_summary`가 함께 보입니다.
 - 두 버전을 고르면 두 `body_md`로 `diff2html`이 추가·삭제 줄을 강조합니다. 서버는 Diff를 계산하지 않습니다 [확인].
-- 롤백하면 과거 버전은 그대로 두고 새 버전(`author_type=rollback`, `버전 N으로 되돌리기`)이 맨 위에 생깁니다. 대상 내용이 현재와 같아도 이 버전을 남기고 재색인합니다. 되돌린 버전이 사용자 작성이거나 사용자 수정 문장을 가지면 보호 표시가 유지되고, 아니면 풀립니다. 없는 버전이면 `404`입니다 [확인: `docs/SPEC.md` §7.2].
+- 롤백하면 과거 버전은 그대로 두고 새 버전(`author_type=rollback`, `버전 N으로 되돌리기`)이 맨 위에 생깁니다. 대상 내용이 현재와 같아도 이 버전을 남기고 재색인합니다. 되돌린 버전이 사용자 작성이거나 사용자 수정 문장이 있으면 보호 표시가 유지되고 아니면 풀립니다. 없는 버전이면 `404`입니다 [확인: `docs/SPEC.md` §7.2].
 - **반영**: 롤백 응답 직후 S03 본문이 바뀌고 재색인을 실행합니다 (IT03).
 
 **M10 · FR-17 ES 섹션 단위 재색인** (S03 챗봇에서 확인, 재색인)
@@ -166,16 +166,16 @@ FR-10(출처 팝오버)과 FR-13(모닝 브리핑)은 P1이지만 1절(1.5)의 3
 
 | 구분 | 기준 | 근거·현황 |
 | --- | --- | --- |
-| 최신성: 편집·제안 수락·롤백 | 응답 직후 새 버전이 보이고, 재색인은 같은 요청의 커밋 직후에 실행해 다음 질문부터 챗봇에 반영합니다 | `docs/SPEC.md` §7.2 [확인] |
-| 최신성: 사용자가 요청한 수집·컴파일 | 바로 `202`를 받고 2~3초 간격으로 폴링하며, 끝나면 S03으로 이동합니다. 원문 2건 컴파일 완료 목표는 2분 이내입니다 | 폴링 규칙 [확인], 실제 LLM을 호출해 보지 않아 소요 시간은 [미확인], 목표치는 [가정] |
+| 최신성: 편집·제안 수락·롤백 | 응답 직후 새 버전이 보이고 재색인은 같은 요청의 커밋 직후에 실행해 다음 질문부터 챗봇에 반영합니다 | `docs/SPEC.md` §7.2 [확인] |
+| 최신성: 사용자가 요청한 수집·컴파일 | 바로 `202`를 받고 2~3초 간격으로 폴링하며 끝나면 S03으로 이동합니다. 원문 2건 컴파일 완료 목표는 2분 이내입니다 | 폴링 규칙 [확인], 실제 LLM을 호출해 보지 않아 소요 시간은 [미확인], 목표치는 [가정] |
 | 최신성: 관심 토픽 새 기사 | KST 02:00 수집 → 03:00 Dreaming → 아침 접속 때 S04·S03에 보입니다. 02:00 수집 직후에 공개된 기사는 최대 약 25시간 + 처리 시간이 걸리고, arXiv는 발표 시각 기준 약 17시간입니다 | DAG 스케줄(UTC 17:00·18:00, DR18) [확인], 지연 시간은 계산값이라 [가정] (→ 4절(4.1)) |
 | 최신성: Notion 노트 수정 | 증분 수집이 돈 뒤 다음 03:00 Dreaming에서 반영합니다 | 증분 수집을 누가 언제 실행하는지(DAG·엔드포인트) 정해지지 않음 [미확인] |
 | 최신성: 모닝 브리핑 | Dreaming Job이 성공한 직후부터 새 요약을 돌려줍니다 (캐시 없음) | PR #13 [확인] |
 | 신뢰성: 작업 상태 | Job은 `queued → running → succeeded \| failed`로 바뀝니다. 실패하면 `error_message`에 `<에러 코드>: <고정 문구>`만 남깁니다 | T28 main 병합, `docs/SPEC.md` §5 [확인] |
-| 신뢰성: 중복 실행 방지 | 같은 `job_type`·`input_hash`의 조회와 생성을 PostgreSQL advisory lock으로 묶어, 동시 요청도 Job 하나만 만들고 대기·실행 중인 Job은 재사용합니다. 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고 `failed`(`INTERNAL_ERROR`)로 정리한 뒤 새 Job을 시작합니다(컴파일·Dreaming 공통). 원문은 `UNIQUE(document_id, content_hash)`로 막습니다 | `docs/SPEC.md` §5, `docs/DB_SPEC.md` §3·§10(`job.created_at`), `backend/wiki/jobs.py` [확인] |
+| 신뢰성: 중복 실행 방지 | 같은 `job_type`·`input_hash`의 조회와 생성을 PostgreSQL advisory lock으로 묶어 동시 요청도 Job 하나만 만들고 대기·실행 중인 Job은 재사용합니다. 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고 `failed`(`INTERNAL_ERROR`)로 정리한 뒤 새 Job을 시작합니다(컴파일·Dreaming 공통). 원문은 `UNIQUE(document_id, content_hash)`로 막습니다 | `docs/SPEC.md` §5, `docs/DB_SPEC.md` §3·§10(`job.created_at`), `backend/wiki/jobs.py` [확인] |
 | 신뢰성: 버려진 Job 판단의 한계 | heartbeat 없이 시간으로만 판단합니다. 정리는 같은 입력으로 다시 시작할 때 일어나므로, 그 전까지 폴링 화면에는 `queued`·`running`으로 남습니다. 2시간을 넘는 정상 작업이 생기면 기준을 늘립니다 | `backend/wiki/jobs.py` [확인] |
 | 신뢰성: 출처 검증 실패 | 문서 단위로 부분 성공하고, 통과한 문서가 0건일 때만 Job을 실패시키며 위키를 바꾸지 않습니다. 세부 조건은 2.2 M4 | `docs/SPEC.md` §8.1 [확인]. `AGENTS.md` §7.3 문구와 어긋나 팀 합의 대기 (DR5) [미확인] |
-| 신뢰성: Dreaming 재실행 | 원문 1건을 트랜잭션 1개로 처리합니다. 처리한 원문 버전(위키에 인용됨, 그 원문으로 만든 제안이 있음, 성공한 Dreaming의 `source_version_ids`에 있음)은 다시 고르지 않으므로, 도중에 워커가 죽어도 제안이 중복되지 않습니다. 원문 v2는 이미 처리한 이전 버전과 같은 문단만 빼고 대조합니다. 실패한 원문(출처 검증 실패, 붙인 문장이 마커로 다시 읽히지 않음 등)은 `failed_source_version_ids`에 남고 다음 밤에 다시 고릅니다. 원문당 LLM 호출은 최대 4회입니다(→ 4절(4.5)). DAG는 1회 재시도하고, Job을 3초 간격으로 폴링하며 1시간이 지나면 타임아웃합니다 | `docs/SPEC.md` §8.2, `backend/wiki/services.py`, `backend/dags/internal_api.py`, DR12 [확인] |
+| 신뢰성: Dreaming 재실행 | 원문 1건을 트랜잭션 1개로 처리합니다. 처리한 원문 버전(위키에 인용됨, 그 원문으로 만든 제안이 있음, 성공한 Dreaming의 `source_version_ids`에 있음)은 다시 고르지 않으므로, 도중에 워커가 죽어도 제안이 중복되지 않습니다. 원문 v2는 이미 처리한 이전 버전과 같은 문단만 빼고 대조합니다. 실패한 원문(출처 검증 실패, 붙인 문장이 마커로 다시 읽히지 않음 등)은 `failed_source_version_ids`에 남고 다음 밤에 다시 고릅니다. 원문당 LLM 호출은 최대 4회입니다(→ 4절(4.5)). DAG는 1회 재시도하고 Job을 3초 간격으로 폴링하며 1시간이 지나면 타임아웃합니다 | `docs/SPEC.md` §8.2, `backend/wiki/services.py`, `backend/dags/internal_api.py`, DR12 [확인] |
 | 신뢰성: 이력·백업 | `source_version`·`wiki_version`은 UPDATE·DELETE하지 않고, 롤백도 대상 내용이 현재와 같든 다르든 새 버전을 만듭니다. DB(와 미디어 폴더)를 매일 백업하고 시연 5건 복구를 재현합니다(IT09). ES는 백업하지 않고 PostgreSQL에서 다시 만듭니다 (→ 3절(3.9)) | 불변 이력 [확인], 백업 주기와 미디어 포함 여부는 [가정], 전체 재색인 경로는 [미확인] |
 | 신뢰성: 실패 알림 | 브리핑은 최근 **성공한** Dreaming만 보여 주므로, 실패한 밤은 배치 실패 알림(T26)으로 알려야 합니다 | 알림 수단 [미확인] |
 | 보안: 키·비밀번호 | `LLM_API_KEY`, `NOTION_API_TOKEN`, `GOOGLE_OAUTH_CLIENT_SECRET`, `INTERNAL_API_TOKEN`, `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `FERNET_KEY`는 `.env`에만 두고 커밋하지 않습니다(`.env.example`에는 자리표시자만 둠). 배포 전에 `replace-me` 기본값을 바꿨는지 확인합니다 | `.env.example`, `AGENTS.md` §5 [확인] |

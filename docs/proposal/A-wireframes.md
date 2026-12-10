@@ -4,7 +4,7 @@
 > 표기는 README 범례를 따른다. 현황은 2026-12-10 기준이다.
 
 - **그린 화면**: S02 원문 수집·컴파일, S03 위키 워크스페이스(S04 브리핑 카드 포함), S05 제안 검수, S06 버전 Diff, S09 이슈 타임라인을 그렸다. S01 로그인, S07 대화형 스키마, S08 관심 토픽은 그리지 않았다. S08의 `news` 채널 선택지는 → 6절 DR19 결정을 따른다.
-- **다른 절과의 관계**: 화면 ID와 이동은 → 2절(2.5)을 따른다. 표시 값의 출처 유형(원본·AI·집계·검색·추천)과 저장 데이터 연결은 → 2절(2.6)이 기준이고, 안내 문구는 → 2절(2.7)이 기준이다. 이 부록의 영역 표는 와이어프레임 영역 번호를 필드·API·작업에 잇는 범례다.
+- **다른 절과의 관계**: 화면 ID와 이동은 → 2절(2.5)을 따른다. 표시 값의 출처 유형(원본·AI·집계·검색·추천)과 저장 데이터 연결은 → 2절(2.6)이 기준이고 안내 문구는 → 2절(2.7)이 기준이다. 이 부록의 영역 표는 와이어프레임 영역 번호를 필드·API·작업에 잇는 범례다.
 - **구현 상태**: 프론트엔드에는 `frontend/src/views/WikiWorkspace.vue`와 `Timeline.vue`의 골격(제목과 안내 한 줄)만 있다 [확인]. 그래서 아래 배치·문구·버튼은 구현 전 설계안이다 [가정].
 - **API 구현 현황**: `wiki/` 엔드포인트는 모두 main에 있다(`GET /api/schemas/`·`GET /api/jobs/{job_id}/`는 T08·T28, 나머지는 PR #10~#14로 병합) [확인].
   - `collector/`(원문 등록·목록, `/api/chunks/`, 토픽)와 `search_rag/`(`/api/chat/`)에는 아직 뷰가 없다 [확인].
@@ -12,7 +12,7 @@
   - 그 전까지 화면은 `VITE_USE_MOCK_API=true`로 Mock 데이터를 쓴다.
 - **이름의 기준**: API 경로와 필드명은 `docs/SPEC.md` §7과 `docs/contracts/api_examples.json`을, 테이블과 컬럼명은 `docs/DB_SPEC.md`를 그대로 따랐다 [확인].
 - **예시 값**: 시드 원문 5건과 시드 위키 5건(`rag`, `embedding`, `bm25`, `hybrid-search`, `chunking`)을 썼다. 출처는 `backend/seeds/`다 [확인].
-  - 야간 Dreaming 이후의 상태는 `backend/wiki/tests/test_dreaming.py` 시나리오를 따랐다. 원문 3건을 읽어 보강 1건(`hybrid-search` v2)은 자동 반영하고, 충돌 1건(`chunking`)은 제안으로 만들고, 노이즈 1건은 무시한다 [확인]. 이 테스트는 LLM 응답과 `search_wiki`를 가짜로 바꿔 끼운다. 실제 LLM 녹화(PR #23)는 더 많이 고쳐서, 컴파일 문서 6개(`vector-search` 추가)와 Dreaming 자동 보강 2·새 문서 1(`rrf`)·제안 3이 나왔다 [확인]. 와이어프레임은 화면 구성을 보이려고 단순한 테스트 시나리오를 그대로 그렸고, 시연 수치는 1절(1.5)이 기준이다.
+  - 야간 Dreaming 이후의 상태는 `backend/wiki/tests/test_dreaming.py` 시나리오를 따랐다. 원문 3건을 읽어 보강 1건(`hybrid-search` v2)은 자동 반영하고, 충돌 1건(`chunking`)은 제안으로 만들고, 노이즈 1건은 무시한다 [확인]. 이 테스트는 LLM 응답과 `search_wiki`를 가짜로 바꿔 끼운다. 실제 LLM 녹화(PR #23)는 더 많이 고쳐서 컴파일 문서 6개(`vector-search` 추가)와 Dreaming 자동 보강 2·새 문서 1(`rrf`)·제안 3이 나왔다 [확인]. 와이어프레임은 화면 구성을 보이려고 단순한 테스트 시나리오를 그대로 그렸고 시연 수치는 1절(1.5)이 기준이다.
   - 그 안의 문장(RRF 문장, `after_text`)과 추가 위치(`결과 합치기`)는 실제 LLM이 쓴 것이 아니라 예시다 [가정].
   - 화면 순서는 1.5 시연과 같다(→ 1절(1.5)). S05·S06과 S09 상태 B는 6~7단계(`청킹` 제안 수락 → Diff → 되돌리기)를, S09는 10단계(`하이브리드 검색` 타임라인)를 그렸다.
   - 원문 03~05의 `source_type`은 시드 manifest와 `api_examples.json`대로 `url`로 그렸다. 1.5 시연에서는 이 원문들을 텍스트(`text`)로 입력한다.
@@ -27,7 +27,7 @@
 - **오류 형식**: 오류는 모두 `{error_code, message, detail}`로 온다 [확인: `docs/CONVENTIONS.md` §3]. 무엇을 할지는 `error_code`로 고른다(코드 표 → 5절(5.2)).
   - 한국어 도메인 문구인 `message`는 그대로 보여 준다.
   - DRF 기본 오류(`400 INVALID`, `404 NOT_FOUND`)의 `message`는 영어로 오므로 → 2절(2.7)의 화면 문구로 바꾼다.
-  - `401`이면 S01로 보내고, 연결이 끊기면 `[다시 시도]`를 띄운다. 이 공통 처리도 → 2절(2.7)을 따른다 [가정].
+  - `401`이면 S01로 보내고 연결이 끊기면 `[다시 시도]`를 띄운다. 이 공통 처리도 → 2절(2.7)을 따른다 [가정].
 - **영역 번호**: 와이어프레임 안의 `(1)`~`(6)`은 바로 아래 표의 영역 번호다.
 
 ## A.1 S02 원문 수집·컴파일 시작
@@ -70,9 +70,9 @@
 | (3) 컴파일 시작 | 요청: `source_document_ids`, `schema_id`<br>응답 `202`: `job_id` | `POST /api/wiki/compile/` → `job` | 컴파일 Job(`compile`) |
 | (4) 작업 진행 | `status`, `started_at`, `finished_at`, `error_message`<br>`result_summary.sources_read`, `pages_created`, `pages_updated`, `failed_pages`, `wiki_page_ids` | `GET /api/jobs/{job_id}/`를 2~3초마다 조회 → `job` | 컴파일 Job. `wiki_page`·`wiki_version`·`wiki_citation`·`wiki_relation`을 쓰고 마지막에 요약을 남긴다 |
 
-- **진행률 표시**: Job 응답에는 퍼센트 필드가 없고, `job.created_at`도 응답에 넣지 않는다 [확인: `backend/wiki/views.py`, `docs/DB_SPEC.md` §10]. 그래서 `status` 단계와 `started_at`부터 흐른 시간으로만 보여 준다. `queued` 동안의 경과는 화면이 요청을 보낸 시각부터 센다 [가정].
-- **중복 요청**: 같은 입력(스키마·원문 최신 버전·모델)으로 다시 누르면 서버는 대기·실행 중인 Job의 `job_id`를 그대로 돌려주고, 화면은 그 Job을 이어서 조회한다. 조회와 생성을 advisory lock으로 묶어 동시에 눌러도 Job은 하나만 생긴다 [확인: `docs/SPEC.md` §5·§7.2, `backend/wiki/jobs.py`].
-- **멈춘 Job**: 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고, 같은 입력이 다시 들어올 때 `failed`(`INTERNAL_ERROR`)로 정리한 뒤 새 Job을 시작한다 [확인: `backend/wiki/jobs.py`]. 정리는 다시 요청할 때만 일어나므로 10분 넘게 `queued`인 화면에는 `[다시 시작]` 버튼을 둔다 [가정].
+- **진행률 표시**: Job 응답에는 퍼센트 필드가 없고 `job.created_at`도 응답에 넣지 않는다 [확인: `backend/wiki/views.py`, `docs/DB_SPEC.md` §10]. 그래서 `status` 단계와 `started_at`부터 흐른 시간으로만 보여 준다. `queued` 동안의 경과 시간은 화면이 요청을 보낸 시각부터 계산한다 [가정].
+- **중복 요청**: 같은 입력(스키마·원문 최신 버전·모델)으로 다시 누르면 서버는 대기·실행 중인 Job의 `job_id`를 그대로 돌려주고 화면은 그 Job을 이어서 조회한다. 조회와 생성을 advisory lock으로 묶어 동시에 눌러도 Job은 하나만 생긴다 [확인: `docs/SPEC.md` §5·§7.2, `backend/wiki/jobs.py`].
+- **멈춘 Job**: 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고 같은 입력이 다시 들어올 때 `failed`(`INTERNAL_ERROR`)로 정리한 뒤 새 Job을 시작한다 [확인: `backend/wiki/jobs.py`]. 정리는 다시 요청할 때만 일어나므로 10분 넘게 `queued`인 화면에는 `[다시 시작]` 버튼을 둔다 [가정].
 - **토큰 취급**: `notion_token`은 요청에만 싣는다. 화면, 로그, 응답 어디에도 다시 보이지 않는다 [확인: AGENTS.md §5].
 - **스키마 목록**: 같은 `name`의 revision이 여러 개면 모두 보인다. 프리셋 3종은 데이터 마이그레이션 없이 `loaddata demo` fixture로만 들어가므로 적재 전에는 목록이 비어 있다 [확인: `backend/*/migrations`에 `RunPython` 없음]. 여기서 고른 스키마는 야간 Dreaming이 새 문서를 만들 때도 쓰인다. Dreaming은 최근 성공한 컴파일의 스키마를, 없으면 프리셋 `개념 위키` 중 가장 낮은 revision을 쓴다 [확인: `backend/wiki/services.py`] (→ 6절 DR13).
 - **예시 수치**: `pages_created 5`는 시드 위키 5건이 초기 원문 2건에서 나왔다고 가정한 값이다 [가정]. `api_examples.json`의 예시 값은 3이다.
@@ -106,7 +106,7 @@
 | 결과 없음 | `GET /api/sources/`가 `count 0` | 안내 문구를 보여 주고 컴파일 버튼을 끈다 |
 | 스키마 없음 | `GET /api/schemas/`가 `count 0`(fixture 적재 전) | 스키마 선택과 컴파일 버튼을 끄고 "선택할 스키마가 없습니다."를 보여 준다 [가정] |
 | 등록 오류 | `409 DUPLICATE_SOURCE`(`detail.document_id`), `400 NOTION_AUTH_ERROR` | 기존 원문 행으로 이동하거나 토큰 칸을 비운다 |
-| 수집 실패 | 수집 Job이 `status failed`. Notion 인증 오류가 Job 안에서 나면 `error_message`는 `NOTION_AUTH_ERROR: …`, 그 밖에는 `INTERNAL_ERROR: …`다 [확인: `docs/SPEC.md` §5]. 인증 오류가 요청 단계(`400`)와 Job 단계 중 어디서 나는지는 수집 구현(T05) 전이라 [미확인] | 콜론 뒤 문구를 (1) 아래에 보여 주고, 인증 오류면 토큰 칸을 비운다 |
+| 수집 실패 | 수집 Job이 `status failed`. Notion 인증 오류가 Job 안에서 나면 `error_message`는 `NOTION_AUTH_ERROR: …`, 그 밖에는 `INTERNAL_ERROR: …`다 [확인: `docs/SPEC.md` §5]. 인증 오류가 요청 단계(`400`)와 Job 단계 중 어디서 나는지는 수집 구현(T05) 전이라 [미확인] | 콜론 뒤 문구를 (1) 아래에 보여 주고 인증 오류면 토큰 칸을 비운다 |
 | 컴파일 요청 거절 | `400`, `error_code` `INVALID`(없는 스키마, 청크 없는 원문). 사유는 `detail`에 한국어로 있다 [확인: `backend/wiki/views.py`] | `detail`의 사유를 선택 영역 옆에 보여 준다. `message`는 DRF 기본 영어 문구라 쓰지 않는다(→ 2절(2.7)) |
 | 컴파일 실패 | `status failed`. `error_message`는 `CITATION_VERIFICATION_FAILED: …`(통과한 문서 0건), `LLM_OUTPUT_INVALID: …`(재호출 뒤에도 해석 실패, 모델의 응답 거부·출력 잘림 포함), `INTERNAL_ERROR: …`(그 밖의 예외, 버려진 Job 정리) 중 하나다 [확인: `backend/wiki/errors.py`, `backend/wiki/llm.py`, `backend/wiki/jobs.py`]. 실패 기준 → 4절(4.4) | 콜론 뒤 문구와 함께 기존 위키가 그대로라고 알린다(이전 승인본 유지) |
 | 부분 성공 | `status succeeded`인데 `failed_pages`에 `{slug, error_code}`가 있다. `error_code`는 `CITATION_VERIFICATION_FAILED`·`LLM_OUTPUT_INVALID`·`VERSION_CONFLICT` 중 하나다(뜻 → 4절(4.4), 결정 → 6절 DR5). slug가 없는 문서는 `pages[0]`처럼 순번으로 온다 [확인: `backend/wiki/compiler/service.py`] | 반영하지 못한 문서와 코드를 경고로 보여 준다. `error_code`별 사유 문구(출처 검증 실패·응답 형식 오류·그사이 편집됨)는 2절(2.7)을 따른다 |
@@ -151,18 +151,18 @@
 | (2) 머리 | `title`, `current_version_no`, `updated_at`, `user_edited` | `GET /api/wiki/pages/{page_id}/` → `wiki_page` | 버전을 만드는 모든 작업 |
 | (2) 본문 | `version.body_md`, `version.author_type`, `version.change_summary` | 같은 응답 → `wiki_version` | 컴파일 Job, Dreaming Job, 제안 수락, 직접 편집, 롤백 |
 | (2) 내부 링크 | `body_md`의 `[[slug\|표시제목]]`. 목록 응답에서 `slug`로 `id`를 찾아 이동한다 | `GET /api/wiki/pages/` → `wiki_page.slug` | 컴파일 Job의 내부 링크 자동 연결(FR-08) |
-| (2) 편집 저장 | 요청: `base_version_no`(지금의 `current_version_no`), `body_md`, `change_summary`<br>응답: 새 `version`. 본문이 직전 버전과 같으면 새 버전을 만들지 않고 현재 상태를 돌려준다 | `PUT /api/wiki/pages/{page_id}/` → `wiki_version`(`author_type` `user`), `wiki_page.user_edited = true` | 직접 편집. 커밋 직후 재색인(`reindex_wiki_page`)하며, 재색인이 실패해도 저장은 `200`이다(→ 6절 DR9) |
+| (2) 편집 저장 | 요청: `base_version_no`(지금의 `current_version_no`), `body_md`, `change_summary`<br>응답: 새 `version`. 본문이 직전 버전과 같으면 새 버전을 만들지 않고 현재 상태를 돌려준다 | `PUT /api/wiki/pages/{page_id}/` → `wiki_version`(`author_type` `user`), `wiki_page.user_edited = true` | 직접 편집. 커밋 직후 재색인(`reindex_wiki_page`)하며 재색인이 실패해도 저장은 `200`이다(→ 6절 DR9) |
 | (3) 출처 | 상세 응답: `version.sentences[]`(`s{n}`)의 `citations[].quote_text`, `original_url`<br>원문 구간: `body_text`, `document.title`, `version_collected_at`(다시 수집한 원문이면 `document.collected_at`도) | 상세 응답과 `GET /api/chunks/{chunk_id}/` → `wiki_citation`, `source_chunk`, `source_document` | 수집 Job(원문 구간), 컴파일·Dreaming의 출처 검증 |
 | (4) 챗봇 | 요청: `question`, `retrieval_mode`<br>응답: `answer`, `citations[].wiki_page_id`, `section_title`, `quote_text`, `original_url`, `latency_ms` | `POST /api/chat/` → `search_wiki` → ES `wiki_sections`. 질문 기록은 `chat_log`, 이력은 `GET /api/chat/logs/` | RAG 질의(요청할 때) |
 
 - **출처 열기**: `[n]`을 누르면 상세 응답의 `sentences`에서 `s{n}`을 찾는다 [확인: `docs/SPEC.md` §8.1] (→ 6절 DR3). `sentences`에 없는 번호는 눌리지 않는 글자로 둔다 [가정].
-- **출처 날짜**: (3)의 날짜는 `GET /api/chunks/{chunk_id}/`의 `version_collected_at`(인용한 원문 버전의 수집 시각)이다. 원문 v2의 청크를 인용하면 v2를 수집한 날짜가 나오고, 문서 최초 수집일(`document.collected_at`)은 옆에 작게 적는다 [가정: 계약 예시에 추가 제안, T07] (→ 3절(3.3)).
+- **출처 날짜**: (3)의 날짜는 `GET /api/chunks/{chunk_id}/`의 `version_collected_at`(인용한 원문 버전의 수집 시각)이다. 원문 v2의 청크를 인용하면 v2를 수집한 날짜가 나오고 문서 최초 수집일(`document.collected_at`)은 옆에 작게 적는다 [가정: 계약 예시에 추가 제안, T07] (→ 3절(3.3)).
 - **챗봇 출처 이동**: 챗봇의 출처를 누르면 `wiki_page_id` 문서를 열고 `section_title` 소제목으로 스크롤한다 [확인: `docs/SPEC.md` §3 #16].
 - **편집기 저장 형식**: 편집기는 마크다운 원문을 그대로 저장해야 한다. `[`를 `\[`로 바꾸는 직렬화기를 거치면 `[n]` 마커와 `[[slug]]` 링크가 사라진다 [확인: `docs/SPEC.md` §8.1] (→ 6절 DR3).
 - **검색창 없음**: 위키 검색용 REST API가 없다(`search_wiki`는 내부 함수다). 그래서 검색 결과는 챗봇의 `citations`로만 보인다 [확인].
-- **관련 문서 패널 없음**: 문서 간 관계(`wiki_relation`)는 저장하지만 상세 응답에 들어 있지 않다. 그래서 관련 문서·백링크 패널은 그리지 않았다(O04, Could) [확인].
+- **관련 문서 패널 없음**: 문서 간 관계(`wiki_relation`)는 저장하지만 상세 응답에 들어 있지 않아 관련 문서·백링크 패널은 그리지 않았다(O04, Could) [확인].
 - **브리핑 날짜**: 브리핑 카드는 가장 최근에 **성공한** Dreaming만 보여 준다 [확인: `backend/wiki/review/services.py`]. 그래서 `finished_at`을 항상 함께 보여 지난밤 결과인지 알 수 있게 한다 [가정].
-- **브리핑 수치와 목록**: `result_summary`는 3키만 오므로 Dreaming이 새로 만든 문서 수(`pages_created`)는 카드에 숫자로 나오지 않는다. 반면 `updated_pages`에는 그 새 문서도 들어 있어, "자동 보강 N"과 목록 길이가 다를 수 있다 [확인: `backend/wiki/services.py`, `backend/wiki/review/services.py`].
+- **브리핑 수치와 목록**: `result_summary`는 3키만 오므로 Dreaming이 새로 만든 문서 수(`pages_created`)는 카드에 숫자로 나오지 않는다. 반면 `updated_pages`에는 그 새 문서도 들어 있어 "자동 보강 N"과 목록 길이가 다를 수 있다 [확인: `backend/wiki/services.py`, `backend/wiki/review/services.py`].
 
 ```text
 +------------------------------------------------------------------------------------------------+
@@ -233,7 +233,7 @@
 - **제안 시각 없음**: 제안 목록 응답에는 생성 시각과 기준 버전 번호가 없고 `base_version_id`만 있다 [확인: `backend/wiki/review/views.py`]. 그래서 "언제, 어느 버전 기준 제안인지"는 그리지 않았다.
 - **수락 검사**: 수락할 때는 문장 단위로 다시 검사한다. 기준 버전 이후 다른 제안이 수락됐더라도 대상 문장(`s4`)이 그대로면 수락된다 [확인: `docs/SPEC.md` §7.2] (→ 6절 DR11).
 - **삭제 수락**: `op delete`를 수락하면 그 문장과 출처를 지운 새 버전이 생긴다. 본문에 같은 번호의 중복 마커가 남아 있어도 그 문장을 되살리지 않는다 [확인: `backend/wiki/review/services.py`].
-- **예시의 근거**: `before_text`는 시드 `chunking` v1의 `s4`다. 저장값에는 `[[rag|RAG (검색 증강 생성)]]` 링크 표기가 들어 있어 화면이 렌더링한다 [확인]. `quote_text`는 시드 원문 `04-conflict-chunk-size.md`의 문장 그대로다 [확인]. `after_text`는 예시이며, 실제 LLM이 쓸 문장은 [미확인]이다.
+- **예시의 근거**: `before_text`는 시드 `chunking` v1의 `s4`다. 저장값에는 `[[rag|RAG (검색 증강 생성)]]` 링크 표기가 들어 있어 화면이 렌더링한다 [확인]. `quote_text`는 시드 원문 `04-conflict-chunk-size.md`의 문장 그대로다 [확인]. `after_text`는 예시이며 실제 LLM이 쓸 문장은 [미확인]이다.
 
 ```text
 +------------------------------------------------------------------------------------------------+
@@ -327,7 +327,7 @@
 
 - **새 근거의 범위**: `sources`에는 그 버전에서 **새로** 인용된 원문 버전만 날짜순으로 들어 있다. 직전 버전에도 있던 원문은 빠진다 [확인: `docs/SPEC.md` §7.2] (→ 6절 DR16). 그래서 항목마다 "이 버전을 바꾼 새 근거"를 보여 준다.
 - **엔드포인트**: S06과 같은 엔드포인트를 쓰고 새 엔드포인트는 없다(→ 6절 DR16). 날짜 범위 필터는 이번 범위에 넣지 않았다 [확인: PR #14 설명의 "하지 않은 것"].
-- **수집 날짜**: `collected_at`은 인용한 원문 **버전**이 생긴 시각(`source_version.created_at`)이다. 같은 문서라도 v2를 인용하면 v2를 수집한 날짜가 나오며, S03 출처 패널·S05 근거 원문의 `version_collected_at`과 같은 뜻이다(→ 3절(3.3)).
+- **수집 날짜**: `collected_at`은 인용한 원문 **버전**이 생긴 시각(`source_version.created_at`)이다. 같은 문서라도 v2를 인용하면 v2를 수집한 날짜가 나오며 S03 출처 패널·S05 근거 원문의 `version_collected_at`과 같은 뜻이다(→ 3절(3.3)).
 - **많은 버전**: 목록은 50건씩 나뉜다(`PAGE_SIZE` 50) [확인: `backend/config/settings.py`]. 50건을 넘으면 `next`로 이어서 불러온다 [가정].
 
 ```text
