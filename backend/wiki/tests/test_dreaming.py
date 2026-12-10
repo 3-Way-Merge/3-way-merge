@@ -6,7 +6,7 @@ import pytest
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
-from collector.models import SourceChunk, SourceDocument, SourceVersion
+from collector.models import SourceChunk, SourceDocument, SourceVersion, Topic
 from search_rag import contracts
 from wiki import llm
 from wiki.compiler import mock
@@ -299,6 +299,25 @@ def test_unprocessed_earlier_version_does_not_hide_paragraphs(demo):
 
     assert len(_new_chunks(v2, set())) == SourceChunk.objects.filter(source_version=v1).count()
     assert _new_chunks(v2, {str(v1.id)}) == []
+
+
+def test_topic_collected_source_is_dreamed_like_any_other(demo, monkeypatch, settings):
+    topic = Topic.objects.create(keyword="하이브리드 검색", channel="news")
+    version = _add_source("03-reinforce-hybrid-rrf.md")
+    SourceDocument.objects.filter(pk=version.document_id).update(
+        topic=topic, source_type="topic_auto"
+    )
+    hits = [{"wiki_page_id": PAGE_IDS["hybrid-search"]}]
+    monkeypatch.setattr(contracts, "search_wiki", lambda query, top_k=5, mode="hybrid": hits)
+
+    summary = run_dreaming()
+
+    hybrid = WikiPage.objects.get(slug="hybrid-search")
+    assert summary["source_version_ids"] == [str(version.id)]
+    settings.DEV_BYPASS_AUTH = True
+    latest = APIClient().get(f"/api/wiki/pages/{hybrid.id}/versions/").json()["results"]
+    assert latest[0]["version_no"] == 2
+    assert [s["title"] for s in latest[0]["sources"]] == [version.document.title]
 
 
 def test_target_sentence_removed_during_llm_call_leaves_source_for_next_run(
