@@ -84,7 +84,7 @@
       }
     }
     ```
-  - 주요 에러 코드 예시: `UNAUTHORIZED` (401), `NOTION_AUTH_ERROR` (502/400), `DUPLICATE_SOURCE` (409), `VERSION_CONFLICT` (409), `CITATION_VERIFICATION_FAILED` (422)
+  - 주요 에러 코드 예시: `UNAUTHORIZED` (401), `NOTION_AUTH_ERROR` (502/400), `DUPLICATE_SOURCE` (409), `VERSION_CONFLICT` (409), `PROPOSAL_NOT_PENDING` (409), `CITATION_VERIFICATION_FAILED` (422), `LLM_OUTPUT_INVALID` (502)
 - **에러 응답 변환 규칙** (`backend/config/exceptions.py`의 `api_exception_handler`, `settings.py`가 연결): DRF가 처리하는 예외를 위 형식으로 바꿉니다.
   - 먼저 DRF와 같은 방식으로 Django의 `Http404`는 `NotFound`로, Django의 `PermissionDenied`는 DRF의 `PermissionDenied`로 바꿉니다. `get_object_or_404`가 내는 예외가 이 경로입니다.
   - `error_code`: 미인증(`NotAuthenticated`, `AuthenticationFailed`)은 `UNAUTHORIZED`, 그 밖에는 예외의 `default_code`를 대문자로 바꾼 것(예: `NOT_FOUND`, `INVALID`, `DUPLICATE_SOURCE`).

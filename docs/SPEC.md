@@ -15,7 +15,7 @@
 | **FR-03** | MVP 1 | P0 | 단건 입력 및 중복 방지 | URL·PDF·텍스트 직접 입력, `SourceDocument` + 불변 `SourceVersion`, `UNIQUE(document_id, content_hash)` | 동일 URL/해시 재수집 중복 미생성, 수정본은 새 버전 저장 |
 | **FR-04** | MVP 3 | P1 | 관심 토픽 자동 수집 | 토픽 키워드로 뉴스·RSS·arXiv 정기 수집 + 기존 위키 대비 LLM 관련도·신규성 필터 (지연 시 1채널 축소) | 관심 토픽 등록 후 신규 기사만 선별 적재 |
 | **FR-05** | MVP 1 | P0 | 프리셋 스키마 선택 | 기본 프리셋 3종(이슈 브리핑, 논문 리서치, 개념 위키) `WikiSchema` 시드 및 선택 API | 선택한 프리셋 목차·분류 규칙대로 위키 생성 |
-| **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·카테고리·목차·질문 보존 규칙·문서 간 관계 유형(§8.3)을 커스텀 `WikiSchema` JSON으로 생성·수정 (미리보기 후 revision 저장) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
+| **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·카테고리·목차·질문 보존 규칙·문서 간 관계 유형(§8.3)을 커스텀 `WikiSchema` JSON으로 생성·수정 (대화 턴마다 새 revision으로 저장해 미리보기로 돌려주고, 사용자가 고른 revision을 다음 컴파일에 씀) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
 | **FR-07** | MVP 1 | P0 | 비동기 LLM 컴파일·출처 검증 | `202 Accepted` + `job_id`(2~3초 폴링), `source_chunk_id`·`quote_text` 코드 검증, 모의 LLM 스위치 | 없는 출처 ID나 틀린 인용문 반영 차단 및 이전 승인본 유지 |
 | **FR-08** | MVP 1 | P2 | 내부 링크 자동 연결 | 기존 `WikiPage` 제목 사전 매칭 후 `[[slug\|표시제목]]` 내부 링크로 저장·렌더링 (표시제목 생략 시 `[[slug]]`) | 본문 `[[slug\|표시제목]]` 클릭 시 `slug`의 위키 문서 이동 |
 | **FR-09** | MVP 1 | P0 | 3단 위키 워크스페이스 | 좌측(목록·승인대기 배지), 중앙(뷰어·편집기·Diff), 우측(출처 스니펫·챗봇) 3단 UI | 3단 레이아웃 문서 전환 및 패널 동작 오류 없음 |
@@ -23,7 +23,7 @@
 | **FR-11** | MVP 1 | P0 | 웹 마크다운 에디터·수정 보호 | 기성 마크다운 에디터(Toast UI/TipTap) 편집·저장, 새 `WikiVersion` 생성, `user_edited=True`, `base_version_no` 불일치 `409` | 직접 수정 후 `user_edited` 활성화 및 자동 덮어쓰기 차단 |
 | **FR-12** | MVP 2 | P0 | 야간 Dreaming 배치 | 독립 Python 서비스 함수 → 내부 HTTP 엔드포인트(`/api/internal/dreaming/run/`) → Airflow(`LocalExecutor`) DAG가 호출, 보강 자동 반영 vs 충돌·삭제·보호 구간 Proposal 분리 | 보강은 자동 새 버전, 충돌·보호 구간은 `Proposal(pending)` 생성 |
 | **FR-13** | MVP 2 | P1 | 모닝 브리핑 카드 | `Job.result_summary` JSON 집계 API + 상단 요약 카드(읽은 원문 수, 자동 보강 수, 승인 대기 제안 수) | 배치 완료 후 접속 시 갱신·대기 건수 정확 표시 |
-| **FR-14** | MVP 2 | P0 | 변경 제안(Proposal) 수락·거절 | 기존 문장·변경안·근거 원문 3단 비교, `base_version_id` 검증 후 수락 → 새 버전 + `reindex_wiki_page()` | 제안 수락 시 새 버전 반영 및 ES 검색 결과 즉시 갱신 |
+| **FR-14** | MVP 2 | P0 | 변경 제안(Proposal) 수락·거절 | 기존 문장·변경안·근거 원문 3단 비교, 대상 문장이 제안 당시와 같은지 문장 단위로 검증 후 수락 → 새 버전 + `reindex_wiki_page()` | 제안 수락 시 새 버전 반영 및 ES 검색 결과 즉시 갱신 |
 | **FR-15** | MVP 2 | P0 | 버전 Diff 비교 및 되돌리기 | `diff2html` 등 기성 Diff 뷰어로 전후 비교, 롤백 시 과거 버전 수정 없이 새 버전 생성(불변 이력) | 어제/오늘 버전 차이 하이라이트 및 이전 버전 복구 |
 | **FR-16** | MVP 3 | P1 | 이슈 변천사 타임라인 뷰 | `WikiVersion.change_summary` + 연결 원문 날짜 목록 타임라인 API/UI | 특정 이슈 위키의 날짜별 변화 흐름과 근거 원문 열람 |
 | **FR-17** | MVP 2 | P0 | ES 위키 섹션 단위 임베딩·재색인 | 위키 생성·Dreaming·제안 수락·편집 시 소제목(H2/H3) 단위 Nori + `dense_vector` 재색인 (`reindex_wiki_page`) | 위키 갱신 직후 해당 섹션 텍스트·벡터 ES 반영 |
@@ -71,7 +71,7 @@
 8. **F07 틀린 인용문(`quote_text`) 차단**: 해당 `source_chunk.body_text`와 불일치 시 반영 차단
 9. **F08 직접 편집 보호·409 충돌**: 구버전 저장 요청 `409` 거절, `user_edited=True` 자동 덮어쓰기 차단
 10. **F09 Dreaming 자동 보강 vs 제안**: 단순 보강은 자동 새 버전, 충돌·보호 구간은 `Proposal(pending)` 생성
-11. **F10 Proposal 수락·롤백·브리핑**: `base_version_id` 일치 시 수락→새 버전+재색인, 구버전 제안 거절, 브리핑 집계 일치
+11. **F10 Proposal 수락·롤백·브리핑**: 대상 문장이 제안 당시와 같으면 수락→새 버전+재색인(기준 버전 이후 다른 제안이 수락돼도 가능), 대상 문장이 바뀐 제안은 `409`로 거절, 브리핑 집계 일치
 12. **F07 비동기 Job 상태 폴링**: `queued → running → succeeded | failed` 전이 및 실패 사유 정확 표시
 13. **F11 ES 섹션 단위 재색인**: `reindex_wiki_page(id)` 호출 시 구버전 섹션 삭제 후 최신 H2/H3(Nori+벡터) 적재
 14. **F11 하이브리드 검색(`search_wiki`)**: `keyword` / `vector` / `hybrid` 모드별 상위 섹션 및 `citations` 메타데이터 반환
@@ -195,16 +195,16 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | --- | --- | --- | --- |
 | `GET` | `/api/schemas/` | 스키마 목록 조회 | `created_at`, `id` 오름차순 |
 | `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18). `revision`은 같은 `name`의 최대값 + 1(처음이면 1, 같은 이름의 동시 생성은 이름별 advisory lock으로 직렬화). `rules_json`이 §8.3 규칙을 어기면 `400` |
-| `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
+| `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2. 요청 `{schema_id?, message}`. 턴마다 `mode=chat` 행을 새로 만들고 기준 스키마는 바꾸지 않음. `schema_id`가 있으면 그 이름으로 revision + 1, 없으면 LLM이 지은 이름. LLM 규칙이 2회 연속 §8.3을 어기면 `502 LLM_OUTPUT_INVALID` |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격. 사용자 인증 또는 `X-Internal-Token`(DAG용) |
 | `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
 | `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3. `version_no` 내림차순. Diff는 서버가 계산하지 않고 프론트엔드가 두 버전의 `body_md`로 만듦 |
 | `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인(대상 내용이 현재와 같아도 `rollback` 버전을 남김). 대상 버전의 본문·문장·출처·관계·`category`를 복사하고 `change_summary`는 `버전 N으로 되돌리기`. `user_edited`는 대상 버전이 `author_type=user`이거나 `user_edited` 문장을 가지면 `true`, 아니면 `false`. 없는 버전은 `404` |
-| `GET` | `/api/proposals/` | 승인 대기 제안 목록 | |
-| `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전 + 재색인 |
-| `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | `Job.result_summary` 기반 |
+| `GET` | `/api/proposals/` | 승인 대기 제안 목록 | `pending`만, 기준 버전이 최근인 순서 |
+| `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전(`author_type=proposal_accept`, `change_summary`는 `candidate_json.change_summary`) + 재색인. `candidate_json.op`대로 문장을 바꾸거나(`replace`)·지우거나(`delete`)·소제목 끝에 붙임(`add`). 대상 문장이 제안 당시와 다르면(공백 하나라도) `409 VERSION_CONFLICT`, 이미 처리된 제안은 `409 PROPOSAL_NOT_PENDING`. `reject` 응답의 `new_version_no`는 `null` |
+| `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | 최근 성공한 Dreaming Job의 `result_summary`(3키만)와 `wiki_version_ids`로 만든 `updated_pages`. `pending_proposal_count`는 현재 전체 대기 건수. Dreaming 이력이 없으면 `200`에 `job_id`·`finished_at`·`result_summary`는 `null`, `updated_pages`는 `[]` |
 | `POST` | `/api/internal/dreaming/run/` | Airflow 전용 Dreaming 실행 트리거 | `X-Internal-Token` 필수. 대기·실행 중인 Dreaming Job이 있으면 그 `job_id`를 돌려줌 |
 
 ### 7.3 검색 및 RAG 챗봇 (`search_rag/`)

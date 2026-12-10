@@ -935,6 +935,18 @@
           ],
           "pending_proposal_count": 2
         }
+      },
+      {
+        "name": "Dreaming 이력이 없을 때",
+        "request": null,
+        "status": 200,
+        "body": {
+          "job_id": null,
+          "finished_at": null,
+          "result_summary": null,
+          "updated_pages": [],
+          "pending_proposal_count": 0
+        }
       }
     ]
   },

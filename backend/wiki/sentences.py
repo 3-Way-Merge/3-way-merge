@@ -20,9 +20,9 @@ def mask_code(body: str) -> str:
 
 
 def parse_markers(body: str) -> list[tuple[int, str, int, int]]:
-    """`(n, 문장 텍스트, 문장 시작, 마커 끝)` 목록. 같은 번호가 다시 나오면 첫 번째만 쓴다.
+    """`(n, 문장 텍스트, 텍스트 시작, 마커 끝)` 목록. 같은 번호가 다시 나오면 첫 번째만 쓴다.
 
-    문장은 같은 줄의 직전 마커 끝(없으면 줄 시작)부터 마커 앞까지다.
+    문장은 같은 줄의 직전 마커 끝(없으면 줄 시작, 목록·제목·인용 기호 제외)부터 마커 앞까지다.
     """
     masked = mask_code(body)
     result, seen, segment_start = [], set(), 0
@@ -30,8 +30,10 @@ def parse_markers(body: str) -> list[tuple[int, str, int, int]]:
         line_start = masked.rfind("\n", 0, m.start()) + 1
         start = max(segment_start, line_start)
         text = body[start : m.start()]
-        if start == line_start:
-            text = LINE_PREFIX.sub("", text)
+        prefix = LINE_PREFIX.match(text) if start == line_start else None
+        if prefix:
+            start, text = start + prefix.end(), text[prefix.end() :]
+        start += len(text) - len(text.lstrip())
         n = int(m.group(1))
         if n not in seen:
             seen.add(n)
@@ -108,3 +110,34 @@ def _append_at(body: str, cut: int, sentence: str) -> str:
 def sentence_text(body: str, n: int) -> str | None:
     """마커 `[n]` 문장의 텍스트. 마커가 없거나 인식되지 않으면 None."""
     return next((text for marker, text, *_ in parse_markers(body) if marker == n), None)
+
+
+def replace_sentence(body: str, n: int, text: str) -> str:
+    """마커 `[n]` 문장의 텍스트를 바꾼다. 마커가 없으면 본문을 그대로 돌려준다."""
+    for marker, _, start, end in parse_markers(body):
+        if marker == n:
+            return f"{body[:start]}{text}[{n}]{body[end:]}"
+    return body
+
+
+def remove_sentence(body: str, n: int) -> str:
+    """마커 `[n]` 문장을 지운다. 그 줄에 남는 것이 없으면 줄도 지운다."""
+    for marker, _, start, end in parse_markers(body):
+        if marker != n:
+            continue
+        line_start = body.rfind("\n", 0, start) + 1
+        line_end = body.find("\n", end)
+        line_end = len(body) if line_end < 0 else line_end
+        left, right = body[line_start:start].rstrip(), body[end:line_end].strip()
+        line = f"{left} {right}".rstrip() if left.strip() and right else (left + right).rstrip()
+        if not re.fullmatch(r"\s*(?:#{1,6}|[-*+]|\d+[.)]|>)?\s*", line):
+            return body[:line_start] + line + body[line_end:]
+        body = body[:line_start] + body[line_end + 1 :]
+        # 지운 줄 자리에서만 빈 줄을 하나로 줄인다. 코드 블록 등 다른 곳의 빈 줄은 그대로 둔다
+        start, end = line_start, line_start
+        while start > 0 and body[start - 1] == "\n":
+            start -= 1
+        while end < len(body) and body[end] == "\n":
+            end += 1
+        return body[:start] + "\n\n" + body[end:] if end - start > 2 else body
+    return body

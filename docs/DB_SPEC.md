@@ -103,7 +103,7 @@
 | `base_version_id` | `UUID` | NO | FK | `wiki_version.id` (제안 생성 기준 버전) |
 | `reason` | `VARCHAR(24)` | NO | - | `conflict`, `delete`, `user_edited` |
 | `candidate_json` | `JSONB` | NO | - | 기존 문장, 제안 변경안, 근거 출처 목록. 구조: `{"before_text": "...", "after_text": "...", "citations": [{"source_chunk_id": "...", "quote_text": "..."}], "op": "add\|replace\|delete", "sentence_id": "s2", "section_title": "...", "change_summary": "...", "source_version_id": "..."}`. `op`·`sentence_id`(add는 `null`)·`section_title`·`change_summary`는 수락 시 반영 위치와 새 버전 요약에 쓰고, `source_version_id`는 제안을 만든 원문 버전(Dreaming 처리 기록)입니다(`docs/SPEC.md` §8.2, §8.4). `add`의 `before_text`와 `delete`의 `after_text`는 빈 문자열 |
-| `status` | `VARCHAR(16)` | NO | - | `pending`, `accepted`, `rejected` (수락 시 `base_version_id` 재검증 + ES 재색인) |
+| `status` | `VARCHAR(16)` | NO | - | `pending`, `accepted`, `rejected` (수락 시 대상 문장이 제안 당시와 같은지 재검증 + ES 재색인) |
 
 ## 10. `job` *(비동기 작업 상태 · `job_id` 폴링)*
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
