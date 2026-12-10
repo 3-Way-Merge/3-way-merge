@@ -15,7 +15,7 @@
 | **FR-03** | MVP 1 | P0 | 단건 입력 및 중복 방지 | URL·PDF·텍스트 직접 입력, `SourceDocument` + 불변 `SourceVersion`, `UNIQUE(document_id, content_hash)` | 동일 URL/해시 재수집 중복 미생성, 수정본은 새 버전 저장 |
 | **FR-04** | MVP 3 | P1 | 관심 토픽 자동 수집 | 토픽 키워드로 뉴스·RSS·arXiv 정기 수집 + 기존 위키 대비 LLM 관련도·신규성 필터 (지연 시 1채널 축소) | 관심 토픽 등록 후 신규 기사만 선별 적재 |
 | **FR-05** | MVP 1 | P0 | 프리셋 스키마 선택 | 기본 프리셋 3종(이슈 브리핑, 논문 리서치, 개념 위키) `WikiSchema` 시드 및 선택 API | 선택한 프리셋 목차·분류 규칙대로 위키 생성 |
-| **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·카테고리·목차·질문 보존 규칙·문서 간 관계 유형(§8.3)을 커스텀 `WikiSchema` JSON으로 생성·수정 (미리보기 후 revision 저장) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
+| **FR-06** | MVP 2 | P1 | 대화형 스키마 설정 | LLM 대화로 분류 기준·카테고리·목차·질문 보존 규칙·문서 간 관계 유형(§8.3)을 커스텀 `WikiSchema` JSON으로 생성·수정 (대화 턴마다 새 revision으로 저장해 미리보기로 돌려주고, 사용자가 고른 revision을 다음 컴파일에 씀) | 대화 결과 새 `WikiSchema` 저장 및 다음 컴파일 반영 |
 | **FR-07** | MVP 1 | P0 | 비동기 LLM 컴파일·출처 검증 | `202 Accepted` + `job_id`(2~3초 폴링), `source_chunk_id`·`quote_text` 코드 검증, 모의 LLM 스위치 | 없는 출처 ID나 틀린 인용문 반영 차단 및 이전 승인본 유지 |
 | **FR-08** | MVP 1 | P2 | 내부 링크 자동 연결 | 기존 `WikiPage` 제목 사전 매칭 후 `[[slug\|표시제목]]` 내부 링크로 저장·렌더링 (표시제목 생략 시 `[[slug]]`) | 본문 `[[slug\|표시제목]]` 클릭 시 `slug`의 위키 문서 이동 |
 | **FR-09** | MVP 1 | P0 | 3단 위키 워크스페이스 | 좌측(목록·승인대기 배지), 중앙(뷰어·편집기·Diff), 우측(출처 스니펫·챗봇) 3단 UI | 3단 레이아웃 문서 전환 및 패널 동작 오류 없음 |
@@ -23,7 +23,7 @@
 | **FR-11** | MVP 1 | P0 | 웹 마크다운 에디터·수정 보호 | 기성 마크다운 에디터(Toast UI/TipTap) 편집·저장, 새 `WikiVersion` 생성, `user_edited=True`, `base_version_no` 불일치 `409` | 직접 수정 후 `user_edited` 활성화 및 자동 덮어쓰기 차단 |
 | **FR-12** | MVP 2 | P0 | 야간 Dreaming 배치 | 독립 Python 서비스 함수 → 내부 HTTP 엔드포인트(`/api/internal/dreaming/run/`) → Airflow(`LocalExecutor`) DAG가 호출, 보강 자동 반영 vs 충돌·삭제·보호 구간 Proposal 분리 | 보강은 자동 새 버전, 충돌·보호 구간은 `Proposal(pending)` 생성 |
 | **FR-13** | MVP 2 | P1 | 모닝 브리핑 카드 | `Job.result_summary` JSON 집계 API + 상단 요약 카드(읽은 원문 수, 자동 보강 수, 승인 대기 제안 수) | 배치 완료 후 접속 시 갱신·대기 건수 정확 표시 |
-| **FR-14** | MVP 2 | P0 | 변경 제안(Proposal) 수락·거절 | 기존 문장·변경안·근거 원문 3단 비교, `base_version_id` 검증 후 수락 → 새 버전 + `reindex_wiki_page()` | 제안 수락 시 새 버전 반영 및 ES 검색 결과 즉시 갱신 |
+| **FR-14** | MVP 2 | P0 | 변경 제안(Proposal) 수락·거절 | 기존 문장·변경안·근거 원문 3단 비교, 대상 문장이 제안 당시와 같은지 문장 단위로 검증 후 수락 → 새 버전 + `reindex_wiki_page()` | 제안 수락 시 새 버전 반영 및 ES 검색 결과 즉시 갱신 |
 | **FR-15** | MVP 2 | P0 | 버전 Diff 비교 및 되돌리기 | `diff2html` 등 기성 Diff 뷰어로 전후 비교, 롤백 시 과거 버전 수정 없이 새 버전 생성(불변 이력) | 어제/오늘 버전 차이 하이라이트 및 이전 버전 복구 |
 | **FR-16** | MVP 3 | P1 | 이슈 변천사 타임라인 뷰 | `WikiVersion.change_summary` + 연결 원문 날짜 목록 타임라인 API/UI | 특정 이슈 위키의 날짜별 변화 흐름과 근거 원문 열람 |
 | **FR-17** | MVP 2 | P0 | ES 위키 섹션 단위 임베딩·재색인 | 위키 생성·Dreaming·제안 수락·편집 시 소제목(H2/H3) 단위 Nori + `dense_vector` 재색인 (`reindex_wiki_page`) | 위키 갱신 직후 해당 섹션 텍스트·벡터 ES 반영 |
@@ -59,7 +59,7 @@
 
 ## 3. 핵심 단위테스트 체크포인트 (16건)
 
-구현 시 각 기능 담당자는 아래 실패 동작(Fail)이 절대 발생하지 않도록 `tests/`에 단위테스트를 작성합니다.
+각 기능 담당자는 구현할 때 아래 실패 동작(Fail)이 절대 일어나지 않도록 `tests/`에 단위테스트를 작성합니다.
 
 1. **F01 Google OAuth 접근 제어**: 비인가 401 차단, 화면/응답 토큰 노출 금지
 2. **F02 Notion·URL 수집 정규화**: 지원 블록 순서 유지, 특수 블록 평문 폴백, 이미지 로컬 경로 보관
@@ -71,7 +71,7 @@
 8. **F07 틀린 인용문(`quote_text`) 차단**: 해당 `source_chunk.body_text`와 불일치 시 반영 차단
 9. **F08 직접 편집 보호·409 충돌**: 구버전 저장 요청 `409` 거절, `user_edited=True` 자동 덮어쓰기 차단
 10. **F09 Dreaming 자동 보강 vs 제안**: 단순 보강은 자동 새 버전, 충돌·보호 구간은 `Proposal(pending)` 생성
-11. **F10 Proposal 수락·롤백·브리핑**: `base_version_id` 일치 시 수락→새 버전+재색인, 구버전 제안 거절, 브리핑 집계 일치
+11. **F10 Proposal 수락·롤백·브리핑**: 대상 문장이 제안 당시와 같으면 수락→새 버전+재색인(기준 버전 이후 다른 제안이 수락돼도 가능), 대상 문장이 바뀐 제안은 `409`로 거절, 브리핑 집계 일치
 12. **F07 비동기 Job 상태 폴링**: `queued → running → succeeded | failed` 전이 및 실패 사유 정확 표시
 13. **F11 ES 섹션 단위 재색인**: `reindex_wiki_page(id)` 호출 시 구버전 섹션 삭제 후 최신 H2/H3(Nori+벡터) 적재
 14. **F11 하이브리드 검색(`search_wiki`)**: `keyword` / `vector` / `hybrid` 모드별 상위 섹션 및 `citations` 메타데이터 반환
@@ -117,10 +117,17 @@
 ### 외부 연동 및 파싱 범위
 - **Notion 연동**: Internal Integration Token(`ntn_...`) 방식. URL은 `notion.so`, `*.notion.site`, `app.notion.com/p/{slug-ID}`의 마지막 path segment에서 32자리 소문자 hex 페이지 ID를 추출(`external_id`). 모든 부모 블록의 페이지네이션(`has_more`/`next_cursor`)과 `has_children=True` 재귀 순회(토글 제목 `heading_1~3` 포함)를 수행한다. 제목(`heading_1~3`)·문단·리스트·코드블록·토글·이미지만 정식 Markdown 변환, `heading_4` 및 특수 블록(표 `table_row.cells`·콜아웃·동기화 블록)은 평문 폴백. 만료 이미지 URL은 T05에서 로컬 스토리지(`LOCAL_MEDIA_ROOT`)에 `bytes SHA-256` 기반 안정 상대 경로로 다운로드·영구 경로 치환하고, T19에서 `last_edited` 증분 수집과 재시도/보강을 다룬다. T05 단발 수집에서는 요청 토큰을 메모리에서만 일시 사용하고 DB에 저장하지 않는다.
 - **모델 설정** (`.env.example`에 고정, 코드에 모델명을 하드코딩하지 않음):
-  - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종
-  - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종
-  - 임베딩 모델: `EMBEDDING_MODEL` 1종 + 벡터 차원수 `EMBEDDING_DIM` (예: `text-embedding-3-small`, `1536`차원). 차원수는 ES 매핑과 일치해야 하므로 모델을 바꾸면 인덱스를 다시 만듭니다.
-- **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르면 `401`을 반환합니다.
+  - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종 (기본 `claude-sonnet-5-5`)
+  - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종 (기본 `claude-haiku-5-5`)
+  - LLM 공급자·키: `LLM_PROVIDER`(LangChain `init_chat_model`의 `model_provider`, 기본 `anthropic`)와 `LLM_API_KEY`. **LLM 키는 LLM 호출에만 씁니다.**
+  - 임베딩: `EMBEDDING_PROVIDER`(LangChain `init_embeddings`의 공급자 이름, 기본 `google_genai`), `EMBEDDING_API_KEY`(임베딩 전용 키, 로컬 임베딩이면 비움), `EMBEDDING_MODEL`(기본 `gemini-embedding-2`), 벡터 차원수 `EMBEDDING_DIM`(기본 `768`). 차원수는 ES 매핑과 일치해야 하므로 모델이나 차원을 바꾸면 인덱스를 다시 만들고 전체를 재색인합니다.
+    - `gemini-embedding-2`: 기본 3072차원이고 `output_dimensionality`로 128~3072 중 고릅니다(768·1536 권장, 줄인 벡터도 정규화되어 나옴). 입력 한도는 8,192토큰입니다. `task_type`을 받지 않으므로 질의는 `task: search result | query: {질문}`, 문서(위키 섹션)는 `title: {소제목} | text: {본문}` 형식으로 텍스트에 넣고, 색인과 질의에 같은 형식을 씁니다(Google AI Studio 문서 기준). LangChain `GoogleGenerativeAIEmbeddings.embed_documents`는 기본으로 `task_type=RETRIEVAL_DOCUMENT`를 보내므로, 실제 키로 이 조합이 오류 없이 동작하는지 먼저 확인합니다 [미확인]. 문제가 되면 `google-genai` SDK의 `client.models.embed_content`를 직접 씁니다.
+    - 무료 등급은 입력이 Google 제품 개선에 쓰입니다. 개인 필기를 보내지 않으려면 결제를 연결한 유료 등급을 씁니다(입력 100만 토큰당 $0.20).
+    - 로컬 임베딩으로 바꿀 때(Plan B)는 `EMBEDDING_PROVIDER=ollama`(또는 `huggingface`), `EMBEDDING_MODEL`·`EMBEDDING_DIM`을 그 모델에 맞추고 `EMBEDDING_API_KEY`는 비웁니다. 호출부(`search_wiki`·`reindex_wiki_page`)는 바뀌지 않습니다.
+    - 키는 `EMBEDDING_API_KEY`를 임베딩 클라이언트 생성자에 직접 넘깁니다(환경의 `GOOGLE_API_KEY`를 몰래 쓰지 않게).
+    - **임베딩을 만들 수 없을 때**(API 공급자인데 `EMBEDDING_API_KEY`가 비었거나 호출이 실패할 때) `search_rag`는 예외를 올리지 않고 키워드 검색으로 내려갑니다. `reindex_wiki_page`는 `embedding` 없이 텍스트 필드만 색인하고, `search_wiki(mode="hybrid")`는 `keyword` 결과를 돌려주며 경고 로그를 남깁니다. `mode="vector"`만 오류를 냅니다(평가용 모드라 조용히 바꾸지 않음). 이 폴백은 장애 대응이지 기본 구성이 아니므로, 10문항 평가(§4) 전에 `embedding`이 있는 섹션 수가 전체 섹션 수와 같은지 확인합니다.
+- **배치 실패 알림**: DAG task가 재시도까지 실패하면 `on_failure_callback`이 `ALERT_WEBHOOK_URL`(Slack·Discord incoming webhook)로 DAG·task 이름, 실행 ID, 예외 요약을 보냅니다. URL이 비어 있으면 보내지 않고, 알림 전송 실패는 DAG 결과를 바꾸지 않습니다.
+- **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르거나 `INTERNAL_API_TOKEN`이 비어 있으면 `401`(`UNAUTHORIZED`, `유효한 내부 인증 토큰이 필요합니다.`)을 반환합니다. 사용자 인증(`DEV_BYPASS_AUTH`, JWT)과 상관없이 토큰을 요구합니다. DAG가 Job 결과를 확인할 수 있도록 `GET /api/jobs/{job_id}/`는 사용자 인증 또는 이 토큰을 받습니다.
 
 ### 공용 백엔드 기반
 세 앱(`collector`, `wiki`, `search_rag`)이 함께 쓰는 기반입니다. 관리자는 홍석진입니다.
@@ -129,7 +136,8 @@
 | --- | --- | --- |
 | `backend/config/authentication.py` | `DevBypassAuthentication`: `DEV_BYPASS_AUTH=true`면 `demo@local` 사용자를 인증(없으면 생성), 아니면 아무도 인증하지 않음. `authenticate_header`는 `Bearer`라 미인증은 `401` | `config/settings.py`의 `DEFAULT_AUTHENTICATION_CLASSES` (기본 권한 `IsAuthenticated`) |
 | `backend/config/exceptions.py` | `api_exception_handler`: 모든 에러 응답을 `{"error_code", "message", "detail"}`로 변환. `ApiError`: 도메인 에러가 상속하는 기반 클래스 (`docs/CONVENTIONS.md` §3) | `config/settings.py`의 `EXCEPTION_HANDLER` |
-| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행 | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
+| `backend/config/authentication.py` | `InternalTokenRequired`: 내부 엔드포인트 permission (토큰이 없으면 위 `401`). `HasInternalToken`: `IsAuthenticated \| HasInternalToken`처럼 사용자 인증의 대안으로 쓰는 permission | `/api/internal/...` 뷰의 `permission_classes` (T15, T22) |
+| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행. `start_job_once`: 같은 `job_type`·`input_hash`의 대기·실행 중 Job이 있으면 그것을, 없으면 새 Job을 돌려줌(advisory lock으로 동시 요청도 하나만 생성, 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고 `failed`로 정리) | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
 | `GET /api/jobs/{job_id}/` | Job 상태 조회 (§7.2) | 프론트엔드 폴링 |
 
 ```python
@@ -137,8 +145,8 @@
 def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -> Job: ...
 ```
 
-- `start_job`은 `Job(status="queued")`을 만들어 돌려주고, 트랜잭션 커밋 뒤 `ThreadPoolExecutor` 스레드에서 `func`를 실행합니다. 시작 시 `running`·`started_at`, 끝나면 `succeeded`·`result_summary`(=`func`의 반환값) 또는 `failed`·`error_message`, 그리고 `finished_at`을 기록합니다.
-- `func`가 예외를 내면 `error_message`에는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`만 기록하고 예외 문구는 남기지 않습니다.
+- `start_job`은 `Job(status="queued")`을 만들어 돌려주고, 트랜잭션 커밋 뒤 `ThreadPoolExecutor` 스레드에서 `func`를 실행합니다. 시작하면 `running`·`started_at`, 끝나면 `succeeded`·`result_summary`(=`func`의 반환값) 또는 `failed`·`error_message`, 그리고 `finished_at`을 기록합니다.
+- `func`가 예외를 내면 `error_message`에는 `INTERNAL_ERROR: 작업 중 오류가 발생했습니다.`만 기록하고 예외 문구는 남기지 않습니다. 단, `ApiError`를 상속한 도메인 에러(예: `CITATION_VERIFICATION_FAILED`, `NOTION_AUTH_ERROR`)는 그 클래스에 고정된 `<DEFAULT_CODE 대문자>: <default_detail>`을 기록합니다. 예외 인스턴스에 넘긴 문구·`detail`은 쓰지 않으므로 자격 정보가 섞이지 않습니다.
 - `input_hash`는 호출하는 쪽이 만든 64자 이하의 문자열입니다(`docs/DB_SPEC.md` §10). 토큰 같은 자격 정보를 재료로 쓰지 않습니다.
 - 인증 클래스와 에러 응답 변환은 `settings.py`가 연결하므로 View가 따로 부르지 않습니다.
 - MVP 2(T14)의 JWT 인증 클래스는 최수빈이 `collector/auth/`에 만들고, `config/settings.py`에 연결하는 줄은 홍석진이 넣습니다(`AGENTS.md` §4).
@@ -184,7 +192,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `POST` | `/api/sources/notion/` | Notion 토큰·페이지 등록 및 수집 시작 | 동기 preflight(`GET /v1/pages/{page_id}`) 후 `401/403/404`는 `400 NOTION_AUTH_ERROR`, 상위 장애·타임아웃·429는 `502 NOTION_UPSTREAM_ERROR`, 통과 시 `202` + `job_id` |
 | `POST` | `/api/sources/upload/` | URL·PDF·텍스트 단건 입력 | 요청 시점 제한 추출·LF `content_hash` precheck로 기존 중복은 `409 DUPLICATE_SOURCE`(`detail.document_id`), 신규/수정본은 `202` + `job_id`(동시 레이스 중복 Job은 `succeeded` + `versions_created: 0`으로 멱등 종료). PDF는 `multipart/form-data`로 보내고 폼 필드는 `source_type="pdf"`, `title`, `file` |
 | `GET` | `/api/sources/` | 수집된 원문 목록 조회 | |
-| `GET` | `/api/chunks/{chunk_id}/` | 출처 `[1]` 팝오버용 원문 스니펫·원본 URL 조회 | |
+| `GET` | `/api/chunks/{chunk_id}/` | 출처 `[1]` 팝오버용 원문 스니펫·원본 URL 조회 | `version_collected_at`은 청크가 속한 원문 버전의 수집 시각(`source_version.created_at`, FR-10 "수집 당시 날짜"), `document.collected_at`은 문서 최초 수집 시각 |
 | `GET/POST` | `/api/topics/` | 관심 토픽 목록 조회·등록 | MVP 3 |
 | `DELETE` | `/api/topics/{topic_id}/` | 관심 토픽 삭제 | MVP 3 |
 | `POST` | `/api/internal/topics/collect/` | Airflow 전용 토픽 자율 수집 트리거 | `X-Internal-Token` 필수 |
@@ -192,19 +200,19 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 ### 7.2 스키마 · 컴파일 · 위키 · Dreaming (`wiki/`)
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
-| `GET` | `/api/schemas/` | 스키마 목록 조회 | |
-| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` |
-| `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
-| `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id` |
-| `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
-| `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | |
+| `GET` | `/api/schemas/` | 스키마 목록 조회 | `created_at`, `id` 오름차순 |
+| `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18). `revision`은 같은 `name`의 최대값 + 1(처음이면 1, 같은 이름의 동시 생성은 이름별 advisory lock으로 직렬화). `rules_json`이 §8.3 규칙을 어기면 `400` |
+| `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2. 요청 `{schema_id?, message}`. 턴마다 `mode=chat` 행을 새로 만들고 기준 스키마는 바꾸지 않음. `schema_id`가 있으면 그 이름으로 revision + 1, 없으면 LLM이 지은 이름. LLM 규칙이 2회 연속 §8.3을 어기면 `502 LLM_OUTPUT_INVALID` |
+| `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
+| `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격. 사용자 인증 또는 `X-Internal-Token`(DAG용) |
+| `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
-| `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3 |
-| `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인 |
-| `GET` | `/api/proposals/` | 승인 대기 제안 목록 | |
-| `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전 + 재색인 |
-| `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | `Job.result_summary` 기반 |
-| `POST` | `/api/internal/dreaming/run/` | Airflow 전용 Dreaming 실행 트리거 | `X-Internal-Token` 필수 |
+| `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3. `version_no` 내림차순. Diff는 서버가 계산하지 않고 프론트엔드가 두 버전의 `body_md`로 만듦. 타임라인용 `sources`는 그 버전에서 **새로** 인용된 원문 버전 목록(`document_id`, `title`, `original_url`, `collected_at`=인용한 `SourceVersion`의 생성 시각, 날짜순)이며, 직전 버전에도 있던 원문은 넣지 않음 |
+| `POST` | `/api/wiki/pages/{page_id}/rollback/` | 특정 `version_no`로 되돌리기 | 새 버전 생성 + 재색인(대상 내용이 현재와 같아도 `rollback` 버전을 남김). 대상 버전의 본문·문장·출처·관계·`category`를 복사하고 `change_summary`는 `버전 N으로 되돌리기`. `user_edited`는 대상 버전이 `author_type=user`이거나 `user_edited` 문장이 있으면 `true`, 아니면 `false`. 없는 버전은 `404` |
+| `GET` | `/api/proposals/` | 승인 대기 제안 목록 | `pending`만, 기준 버전이 최근인 순서 |
+| `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전(`author_type=proposal_accept`, `change_summary`는 `candidate_json.change_summary`) + 재색인. `candidate_json.op`대로 문장을 바꾸거나(`replace`) 지우거나(`delete`) 소제목 끝에 붙임(`add`). 대상 문장이 제안 당시와 다르면(공백 하나라도) `409 VERSION_CONFLICT`, 이미 처리된 제안은 `409 PROPOSAL_NOT_PENDING`. `reject` 응답의 `new_version_no`는 `null` |
+| `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | 최근 성공한 Dreaming Job의 `result_summary`(3키만)와 `wiki_version_ids`로 만든 `updated_pages`. `pending_proposal_count`는 현재 전체 대기 건수. Dreaming 이력이 없으면 `200`에 `job_id`·`finished_at`·`result_summary`는 `null`, `updated_pages`는 `[]` |
+| `POST` | `/api/internal/dreaming/run/` | Airflow 전용 Dreaming 실행 트리거 | `X-Internal-Token` 필수. 대기·실행 중인 Dreaming Job이 있으면 그 `job_id`를 돌려줌 |
 
 ### 7.3 검색 및 RAG 챗봇 (`search_rag/`)
 | Method | Endpoint | 설명 | 비고 |
@@ -242,8 +250,19 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
   "metadata": {}
 }
 ```
-- **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 문서 제목이 바뀌어도 링크가 깨지지 않게 하기 위함입니다. slug는 영문 소문자·숫자 묶음을 하이픈 하나씩으로 이은 문자열입니다(`^[a-z0-9]+(-[a-z0-9]+)*$`, 예: `rag`, `hybrid-search`). 표시제목은 비어 있지 않아야 하며 `[`, `]`, `|`, 줄바꿈을 쓰지 않습니다.
-- **slug 불변**: `wiki_page.slug`는 문서를 만들 때만 정하고 이후 바꾸지 않습니다. 불변인 `body_md` 안의 `[[slug]]`가 끊기면 고칠 수 없기 때문입니다. 그래서 제목을 크게 고쳐도 URL과 `[[slug]]`는 처음 이름으로 남으며, 이는 의도한 트레이드오프입니다. 수정 요청(`PUT /api/wiki/pages/{page_id}/`)에서 `slug`는 읽기 전용이고, 요청에 들어 있어도 무시합니다.
+- **내부 링크 표기**: `body_md`와 문장 안의 내부 링크는 제목 문자열이 아니라 `[[slug|표시제목]]`으로 저장하고, 표시제목을 생략하면 `[[slug]]`입니다. `wiki_version.body_md`는 불변이므로 이렇게 해야 문서 제목이 바뀌어도 링크가 깨지지 않습니다. slug는 영문 소문자·숫자 묶음을 하이픈 하나씩으로 이은 문자열입니다(`^[a-z0-9]+(-[a-z0-9]+)*$`, 예: `rag`, `hybrid-search`). 표시제목은 비어 있지 않아야 하며 `[`, `]`, `|`, 줄바꿈을 쓰지 않습니다.
+- **slug 불변**: `wiki_page.slug`는 문서를 만들 때만 정하고 이후 바꾸지 않습니다. 불변인 `body_md` 안의 `[[slug]]`가 끊기면 고칠 수 없기 때문입니다. 그래서 제목을 크게 고쳐도 URL과 `[[slug]]`는 처음 이름으로 남습니다. 의도한 트레이드오프입니다. 수정 요청(`PUT /api/wiki/pages/{page_id}/`)에서 `slug`는 읽기 전용이고 요청에 들어 있어도 무시합니다.
+- **구조 검증 모델**: 이 JSON은 `backend/wiki/compiler/output.py`의 `CompileOutput`(Pydantic v2)으로 파싱합니다. 모든 문장에는 인용이 1개 이상 있어야 합니다. `category`와 `relation_type`은 파싱 단계에서 거르지 않고 스키마와 대조하는 저장 단계에서 거릅니다.
+- **LLM 응답 형식**: LLM은 위 문서 여러 개를 `{"pages": [...]}`로 한 번에 돌려줍니다. 응답은 제약 없는 느슨한 스키마(`LlmCompileResult`)로 받고, 문서마다 `CompileOutput`으로 다시 검증합니다. 그래야 한 문서의 위반이 다른 문서를 막지 않습니다. 응답 자체를 해석하지 못하면 1회 다시 호출하고, 그래도 실패하면 Job을 `LLM_OUTPUT_INVALID`로 실패시킵니다. 응답 안의 한 문서만 키가 빠지거나 자료형이 틀리면(공급자가 스키마를 강제하지 않는 경우) 그 문서만 `LLM_OUTPUT_INVALID` 실패 문서로 떼어 수리 대상으로 넘깁니다.
+- **출처 마커 규약**: 본문의 출처 마커 `[n]`과 `sentences[].sentence_id` `s{n}`은 1:1로 대응합니다. `sentences`는 본문의 모든 문장이 아니라 "마커가 붙은 출처 단위" 목록입니다. 문장 텍스트는 같은 줄의 직전 마커 끝(없으면 줄 시작, 목록·제목·인용 기호 제외)부터 그 마커 앞까지입니다. 저장하는 `sentences_json.text`는 항상 최종 `body_md`에서 이 규칙(`backend/wiki/sentences.py`)으로 다시 만듭니다.
+  - 마커로 보지 않는 것: 코드 블록·인라인 코드 안, `[1](url)`, `[1]: url`, `[[2024]]`, `[t][1]`, `\[1]`. 그래서 마커는 `]` 바로 뒤에 올 수 없습니다(`[1][2]`, `[[slug]][1]` 금지). 근거가 여럿이면 마커 하나에 `citations`를 여러 개 답니다. 같은 번호가 다시 나오면 첫 번째만 씁니다.
+  - `[n]`을 클릭하면 프론트엔드는 상세 응답의 `sentences`에서 `s{n}`을 찾아 출처 팝오버·패널을 엽니다.
+  - 직접 편집 저장(`PUT /api/wiki/pages/{page_id}/`)은 LLM을 부르지 않고 번호도 다시 매기지 않습니다. 직전 버전에 `s{n}`이 있던 마커만 문장으로 남기고 그 출처를 이어받으며, 텍스트가 바뀐 문장은 `user_edited=true`가 됩니다. 마커를 지우면 그 문장과 출처도 빠지고, 직전 버전에 없던 번호의 마커는 문장으로 만들지 않습니다. 본문이 직전 버전과 같으면 새 버전을 만들지 않고 현재 상태를 돌려줍니다.
+  - 웹 에디터는 마크다운 원문 그대로 저장해야 합니다. `[`를 `\[`로 바꾸는 직렬화기를 거치면 마커와 `[[slug]]` 링크가 모두 사라집니다.
+- **인용 일치 규칙** (`backend/wiki/validator/citations.py`): `source_chunk_id`는 이번 컴파일 입력 원문의 청크여야 하고, `quote_text`는 정규화 후 그 청크 `body_text`의 부분 문자열이어야 합니다. 정규화는 NFC, 연속 공백을 공백 하나로, 둥근 따옴표를 곧은 따옴표로, `**`·`__`·백틱 제거입니다. 정규화 후 10자 미만인 인용은 실패로 봅니다. 유사도(퍼지) 비교는 하지 않습니다. 통과한 인용은 LLM이 쓴 문자열이 아니라 원문에서 잘라 낸 해당 구간을 저장합니다(원문이 NFD여도 원문 그대로의 구간). 본문에 출처 마커가 하나도 없거나, 소제목·빈 줄·코드·표 구분선이 아닌데 출처 마커로 끝나지 않는 줄이 있으면 출처 없는 서술로 보고 검증 실패로 처리합니다.
+- **문서 단위 부분 성공**: 검증은 문서마다 합니다. 실패한 문서만 오류 목록과 함께 1회 다시 쓰게 하고(수리 호출은 한 번뿐이며, 그 응답에서 실패 목록에 없는 slug는 무시), 그래도 실패한 문서는 반영하지 않고 `result_summary.failed_pages`에 남깁니다. 수리 응답을 해석하지 못하거나 모델이 거부해도 이미 통과한 문서는 저장합니다. 통과한 문서가 하나도 없을 때만 Job을 `CITATION_VERIFICATION_FAILED`로 실패시키며, 이때 위키는 바뀌지 않습니다. 같은 응답에 같은 slug가 둘 이상이면 둘째부터 실패로 봅니다.
+- **재컴파일(upsert)**: 이미 있는 slug면 그 `wiki_page`에 새 버전(`author_type=llm`)을 추가하고, 문서 제목은 바꾸지 않습니다. 최종 본문·인용(문장별 `source_chunk_id`·`quote_text`)·`category`·관계가 현재 버전과 모두 같으면 새 버전을 만들지 않습니다(no-op). 이 규칙은 모든 버전 쓰기(직접 편집·제안 수락·Dreaming 자동 반영)에 똑같이 적용되고 출처만 바뀐 변경도 새 버전입니다. 사용자가 직접 요청한 컴파일이므로 `user_edited=True` 문서도 갱신하며(자동 덮어쓰기가 아님, 이전 버전은 롤백으로 복구), `user_edited` 값은 바꾸지 않습니다. LLM을 기다리는 동안 그 문서에 새 버전이 생겼으면 덮어쓰지 않고 `failed_pages`에 `VERSION_CONFLICT`로 남깁니다.
+- **내부 링크 자동 연결** (FR-08, `backend/wiki/compiler/links.py`): 저장 직전에 기존 문서와 같은 Job에서 통과한 문서의 제목(“X (Y)” 형식이면 X도)을 본문에서 찾아, 문서마다 첫 등장 1회만 `[[slug|표시제목]]`으로 바꿉니다. 긴 제목을 먼저 찾고, 제목줄·코드·기존 링크·자기 자신·마커 바로 앞은 건너뜁니다. 존재하지 않는 slug를 가리키는 링크는 표시제목(없으면 slug)만 남깁니다. 링크를 넣고 푼 최종 본문의 마커가 검증한 문장 ID와 달라지면(예: `[[[ghost|7]]]`을 풀어 `[7]`이 생김) 그 문서는 `CITATION_VERIFICATION_FAILED`로 반영하지 않습니다.
 - **`metadata`**: 선택 필드이며 `wiki_version.metadata_json`으로 저장됩니다. 컴파일 출력에서 `metadata` 키는 생략할 수 있고, 생략하면 `{}`로 저장합니다. MVP 1~3에서 저장하는 값은 아래 `category`뿐입니다. API 토큰 등 자격 정보는 넣지 않습니다.
 - **`category`**: 선택 필드입니다. 스키마의 `categories[].name`(§8.3) 중 하나이며 `wiki_version.metadata_json`의 `category` 키로 저장합니다. 생략했거나 스키마에 없는 이름이면 저장하지 않습니다.
 - **`relations`**: 선택 필드이며 항목마다 `wiki_relation` 행 하나로 저장합니다(`docs/DB_SPEC.md` §12). `relation_type`이 스키마의 `relation_types`(§8.3)에 없거나, `target_slug`의 `WikiPage`가 없거나(같은 Job에서 만드는 문서는 있는 것으로 봅니다), 자기 자신을 가리키는 항목은 저장하지 않고 버립니다. 출처와 달리 이 때문에 Job을 실패시키지 않습니다.
@@ -258,6 +277,14 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
   - 기존 위키의 핵심 정의·수치·결론과 **충돌(conflict)**하는 새 원문 발견
   - 기존 섹션이나 문장의 **삭제(delete)**가 필요한 경우
   - 사용자가 직접 수정해 보호 표시된 **`user_edited=True`** 문서를 변경하려는 경우
+- **처리 대상 원문**: 문서마다 최신 `SourceVersion` 중 아직 처리하지 않은 것입니다. 처리한 원문 버전은 ① 어느 위키 버전에 인용됐거나 ② 그 원문으로 만든 `Proposal`이 있거나(`candidate_json.source_version_id`, 원문별 트랜잭션 안에서 기록되므로 Job이 끝나기 전에 워커가 죽어도 남음) ③ 성공한 Dreaming Job의 `result_summary.source_version_ids`에 있는 버전입니다. 원문 v2라면 이미 처리한 이전 버전과 같은 문단(공백 정규화 후 같은 청크)은 빼고 대조합니다.
+- **대조 방법**: 원문마다 제목과 앞 청크 3개로 `search_wiki`를 불러 후보 위키 문서 3개를 고르고, LLM에 후보 문서의 문장 목록(`s{n}`)과 원문 청크를 함께 줍니다. 출력은 §8.4 형식이며, 분기는 LLM이 아니라 코드가 `op`로 정합니다.
+  - `add` → 자동 반영(그 소제목 끝에 `문장[n]`을 붙인 새 버전, `author_type=llm`). 소제목의 마지막 줄이 출처 마커로 끝나는 문장이면 그 줄에 이어 쓰고, 코드 블록·하위 소제목·출처 없는 글로 끝나면 새 단락으로 씁니다. 소제목이 없으면 본문 끝에 새 `##` 소제목을 만듭니다. 새 번호는 본문 마커와 문장 ID 중 가장 큰 번호 + 1입니다. 붙인 문장이 마커로 다시 읽히지 않으면 그 원문을 실패로 처리합니다.
+  - `replace` → `Proposal(reason="conflict")`, `delete` → `Proposal(reason="delete")`
+  - `user_edited=True` 문서(LLM 응답을 기다리는 동안 켜진 경우 포함)는 `add`를 포함한 모든 변경을 `Proposal(reason="user_edited")`로 만듭니다.
+  - 한 문서에 자동 반영과 제안이 함께 있으면 자동 버전을 먼저 만들고, 제안의 `base_version_id`는 그 새 버전입니다.
+  - `new_pages`는 이미 있는 slug가 아니면 컴파일과 같은 규칙(§8.1)으로 새 문서를 만듭니다. 새 문서의 스키마는 Job을 시작할 때 한 번 정합니다: 최근 성공한 컴파일 Job의 `result_summary.schema_id`, 없으면 프리셋 `개념 위키`.
+- **실패 처리**: 원문 하나를 트랜잭션 하나로 처리합니다. 출처 검증에 실패하면 오류 목록으로 1회 다시 쓰게 하고, 그래도 실패한 원문은 반영하지 않고 `failed_source_version_ids`에 남겨 다음 실행에서 다시 고릅니다. 처리할 원문이 있었는데 성공이 0건이면 Job을 실패로 기록합니다. 다음 경우도 그 원문을 실패로 보고 트랜잭션을 되돌려 다음 실행에서 다시 고릅니다: LLM을 기다리는 동안 직접 편집으로 `replace`·`delete`의 대상 문장이 사라진 경우, 새 문서가 최종 마커 검증이나 버전 충돌로 저장되지 못한 경우.
 
 ### 8.3 `WikiSchema.rules_json` 구조
 사용자가 정하는 정리 규칙입니다. 프리셋 선택(`FR-05`)이나 LLM과의 대화(`FR-06`)로 만들고, 컴파일·Dreaming 프롬프트에 넣습니다.
@@ -285,6 +312,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `relation_types` | 추출할 문서 간 관계 유형과 유형별 판단 기준. `type`은 아래 3종 중 하나이고 겹치지 않습니다 |
 
 - `categories`와 `relation_types`는 생략할 수 있고, 생략하면 `[]`입니다. 빈 배열이면 컴파일은 `category`와 `relations`(§8.1)를 만들지 않습니다.
+- 저장 전 검증은 `backend/wiki/schema/rules.py`의 `RulesJson`이 합니다. `classification_criteria`는 필수, `sections`는 1개 이상, `preserve_questions`는 생략 시 `false`이며, 정의되지 않은 키는 저장하지 않습니다.
 - 관계 유형은 아래 3종으로 고정하고, 스키마는 그중 무엇을 쓸지와 판단 기준(`criteria`)만 정합니다. "이 문서"는 관계를 가진 문서(`wiki_relation.wiki_version_id`), "대상 문서"는 `target_page_id`입니다.
 
 | `type` | 의미 |
@@ -292,3 +320,33 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `broader` | 대상 문서가 이 문서의 상위 개념 |
 | `prerequisite` | 대상 문서가 이 문서의 선행지식 |
 | `contrasts` | 이 문서와 대상 문서가 대조되는 개념. 방향이 없으므로 조회할 때는 양쪽에서 모두 찾습니다 |
+
+### 8.4 Dreaming 출력 포맷
+
+LLM은 원문 하나에 대해 아래 JSON을 돌려줍니다. 응답은 느슨하게 받고(`backend/wiki/compiler/output.py`의 `LlmDreamingResult`) 코드로 검증합니다.
+
+```json
+{
+  "relevant": true,
+  "updates": [
+    {
+      "slug": "hybrid-search",
+      "change_summary": "RRF 순위 결합 원리 보강",
+      "ops": [
+        {
+          "op": "add",
+          "sentence_id": null,
+          "section_title": "핵심 원리",
+          "text": "RRF는 순위만으로 두 검색 결과를 결합한다.",
+          "citations": [{"source_chunk_id": "uuid", "quote_text": "원문에서 그대로 복사한 10자 이상"}]
+        }
+      ]
+    }
+  ],
+  "new_pages": []
+}
+```
+- `relevant=false`면 그 원문은 무시합니다(노이즈).
+- `op`는 `add`·`replace`·`delete` 중 하나입니다. `replace`·`delete`의 `sentence_id`는 후보 문서 현재 버전의 문장 ID여야 하고, `add`·`replace`는 `text`와 인용 1개 이상이 필요합니다. 인용은 §8.1의 인용 일치 규칙으로 검증합니다.
+- `text`는 한 줄 한 문장으로 정리합니다(줄바꿈·`[n]` 마커·앞쪽 `#` 제거). `]`나 `\`로 끝나는 `text`는 뒤에 붙일 마커가 인식되지 않으므로 오류로 보고 다시 쓰게 합니다. `slug`는 후보 문서여야 합니다. 다시 쓰게 할 때는 오류가 없는 항목까지 포함한 전체 응답을 다시 받습니다.
+- `new_pages` 항목은 §8.1 컴파일 출력과 같은 형식입니다.

@@ -201,6 +201,7 @@
         "body": {
           "id": "00000004-0000-4000-8000-000001000001",
           "source_version_id": "00000003-0000-4000-8000-000000000001",
+          "version_collected_at": "2026-12-07T09:00:00Z",
           "locator": "block-1",
           "body_text": "RAG는 외부 지식 저장소에서 관련 문서를 검색해 LLM 프롬프트에 주입함으로써 최신성과 근거 기반 응답을 강화하는 아키텍처다.",
           "ordinal": 1,
@@ -497,11 +498,14 @@
           "result_summary": {
             "sources_read": 2,
             "pages_created": 3,
+            "pages_updated": 0,
             "wiki_page_ids": [
               "00000006-0000-4000-8000-000000000001",
               "00000006-0000-4000-8000-000000000002",
               "00000006-0000-4000-8000-000000000003"
-            ]
+            ],
+            "failed_pages": [],
+            "schema_id": "00000005-0000-4000-8000-000000000001"
           },
           "error_message": null,
           "started_at": "2026-12-07T09:30:00Z",
@@ -750,7 +754,8 @@
               "body_md": "## 개요\nRAG는 외부 지식 저장소에서 관련 문서를 검색해 LLM 프롬프트에 주입함으로써 최신성과 근거 기반 응답을 강화하는 아키텍처다.[1]\n\n## 할루시네이션 방지\n검색 점수가 임계값 미만이면 추측으로 답하지 않고 근거 부족을 안내하며, 실무에서는 [[hybrid-search|하이브리드 검색]]을 함께 적용한다.[2]",
               "change_summary": "실무 하이브리드 검색 적용 문구 보강",
               "author_type": "user",
-              "created_at": "2026-12-07T10:00:00Z"
+              "created_at": "2026-12-07T10:00:00Z",
+              "sources": []
             },
             {
               "id": "00000007-0000-4000-8000-000000000001",
@@ -758,7 +763,15 @@
               "body_md": "## 개요\nRAG는 외부 지식 저장소에서 관련 문서를 검색해 LLM 프롬프트에 주입함으로써 최신성과 근거 기반 응답을 강화하는 아키텍처다.[1]\n\n## 할루시네이션 방지\n검색 점수가 임계값 미만이면 추측으로 답하지 않고 근거 부족을 안내해야 할루시네이션을 줄일 수 있다.[2]",
               "change_summary": "최초 컴파일 생성",
               "author_type": "llm",
-              "created_at": "2026-12-07T09:30:18Z"
+              "created_at": "2026-12-07T09:30:18Z",
+              "sources": [
+                {
+                  "document_id": "00000002-0000-4000-8000-000000000001",
+                  "title": "RAG 스터디 노트",
+                  "original_url": "https://example.com/notion/rag-study-notes",
+                  "collected_at": "2026-12-07T09:00:00Z"
+                }
+              ]
             }
           ]
         }
@@ -844,7 +857,11 @@
                     "source_chunk_id": "00000004-0000-4000-8000-000004000001",
                     "quote_text": "최근 벤치마크에서는 고정 1000토큰보다 300~500토큰 단위의 소제목 기반 청킹이 검색 정밀도에서 더 유리하게 나타났다."
                   }
-                ]
+                ],
+                "op": "replace",
+                "sentence_id": "s1",
+                "section_title": null,
+                "change_summary": "청크 크기 권장값 갱신"
               },
               "status": "pending",
               "wiki_page_title": "청킹"
@@ -862,7 +879,11 @@
                     "source_chunk_id": "00000004-0000-4000-8000-000003000001",
                     "quote_text": "RRF(Reciprocal Rank Fusion)는 서로 다른 점수 스케일을 가진 BM25와 벡터 검색의 순위를 정규화 없이 안정적으로 결합한다."
                   }
-                ]
+                ],
+                "op": "replace",
+                "sentence_id": "s2",
+                "section_title": null,
+                "change_summary": "RRF 기반 하이브리드 검색 적용 보강"
               },
               "status": "pending",
               "wiki_page_title": "RAG (검색 증강 생성)"
@@ -923,6 +944,18 @@
             }
           ],
           "pending_proposal_count": 2
+        }
+      },
+      {
+        "name": "Dreaming 이력이 없을 때",
+        "request": null,
+        "status": 200,
+        "body": {
+          "job_id": null,
+          "finished_at": null,
+          "result_summary": null,
+          "updated_pages": [],
+          "pending_proposal_count": 0
         }
       }
     ]

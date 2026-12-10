@@ -1,7 +1,7 @@
 # DB 명세서 (`docs/DB_SPEC.md`)
 
 > 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`6. DB모델링`, `7. DB명세서` 기준)
-> PostgreSQL 16 단일 진실 공급원(SoT) **총 12개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
+> 단일 진실 공급원(SoT)인 PostgreSQL 16의 **총 12개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
 
 ## 공통 DB 규칙
 - **PK**: 전 테이블 `UUID`
@@ -69,7 +69,7 @@
 | `slug` | `VARCHAR(255)` | NO | - | 문서 URL·`[[내부링크]]` 키 · `UNIQUE` · 생성 후 변경 금지(`docs/SPEC.md` §8.1) |
 | `title` | `TEXT` | NO | - | 개념·토픽 제목 |
 | `current_version_no` | `INTEGER` | NO | - | 현재 활성 위키 버전 번호 (`wiki_version`과 일치) |
-| `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true` 시 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
+| `user_edited` | `BOOLEAN` | NO | - | 기본 `false`, `true`이면 Dreaming 자동 덮어쓰기 차단(Proposal 강제) |
 | `updated_at` | `TIMESTAMPTZ` | NO | - | 최근 갱신 시각 (UTC) |
 
 ## 7. `wiki_version` *(불변 위키 버전 이력 · UPDATE 금지)*
@@ -80,7 +80,7 @@
 | `schema_id` | `UUID` | NO | FK | `wiki_schema.id` |
 | `version_no` | `INTEGER` | NO | - | `UNIQUE(wiki_page_id, version_no)` |
 | `body_md` | `TEXT` | NO | - | 렌더링·편집용 Markdown 본문 (ES 소제목 단위 색인 원천) |
-| `sentences_json` | `JSONB` | NO | - | 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수. 구조: `[{"sentence_id": "s1", "text": "...", "user_edited": false}]` (출처는 `wiki_citation`이 가진다) |
+| `sentences_json` | `JSONB` | NO | - | 본문 출처 마커 `[n]`과 1:1로 대응하는 출처 단위 목록(`s{n}`, 규약은 `docs/SPEC.md` §8.1). 문장 ID, 본문, 작성 주체(`user_edited`) — LLM 문장은 출처 필수. 구조: `[{"sentence_id": "s1", "text": "...", "user_edited": false}]` (출처는 `wiki_citation`이 가진다) |
 | `change_summary` | `TEXT` | YES | - | 변경 요약 (모닝 브리핑·이슈 타임라인 표시) |
 | `author_type` | `VARCHAR(16)` | NO | - | `llm`, `user`, `proposal_accept`, `rollback` |
 | `metadata_json` | `JSONB` | NO | - | 기본 `{}`. 태그·추출 링크·미해소 질문(`open_questions`) 등 확장 속성 슬롯 (**API 토큰 등 자격정보 절대 제외**). MVP 1~3에서는 `category`(`docs/SPEC.md` §8.1)만 저장하고, 없으면 빈 객체. `source_version.metadata_json`과 이름을 맞춤 |
@@ -102,8 +102,8 @@
 | `wiki_page_id` | `UUID` | NO | FK | `wiki_page.id` |
 | `base_version_id` | `UUID` | NO | FK | `wiki_version.id` (제안 생성 기준 버전) |
 | `reason` | `VARCHAR(24)` | NO | - | `conflict`, `delete`, `user_edited` |
-| `candidate_json` | `JSONB` | NO | - | 기존 문장, 제안 변경안, 근거 출처 목록. 구조: `{"before_text": "...", "after_text": "...", "citations": [{"source_chunk_id": "...", "quote_text": "..."}]}` |
-| `status` | `VARCHAR(16)` | NO | - | `pending`, `accepted`, `rejected` (수락 시 `base_version_id` 재검증 + ES 재색인) |
+| `candidate_json` | `JSONB` | NO | - | 기존 문장, 제안 변경안, 근거 출처 목록. 구조: `{"before_text": "...", "after_text": "...", "citations": [{"source_chunk_id": "...", "quote_text": "..."}], "op": "add\|replace\|delete", "sentence_id": "s2", "section_title": "...", "change_summary": "...", "source_version_id": "..."}`. `op`·`sentence_id`(add는 `null`)·`section_title`·`change_summary`는 수락 시 반영 위치와 새 버전 요약에 쓰고, `source_version_id`는 제안을 만든 원문 버전(Dreaming 처리 기록)입니다(`docs/SPEC.md` §8.2, §8.4). `add`의 `before_text`와 `delete`의 `after_text`는 빈 문자열 |
+| `status` | `VARCHAR(16)` | NO | - | `pending`, `accepted`, `rejected` (수락 시 대상 문장이 제안 당시와 같은지 재검증 + ES 재색인) |
 
 ## 10. `job` *(비동기 작업 상태 · `job_id` 폴링)*
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
@@ -112,10 +112,11 @@
 | `job_type` | `VARCHAR(24)` | NO | - | `collect`, `compile`, `dreaming`, `reindex`, `topic` |
 | `input_hash` | `VARCHAR(64)` | NO | - | 입력·규칙·모델 기반 중복 방지 키 |
 | `status` | `VARCHAR(16)` | NO | - | `queued`, `running`, `succeeded`, `failed` |
-| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "wiki_page_ids"}`, Dreaming: `{"sources_read", "pages_updated", "proposals_created"}` |
+| `result_summary` | `JSONB` | YES | - | 읽은 원문 수, 보강 수, 제안 수 집계 (모닝 브리핑 데이터 소스). 수집: `{"documents_collected", "versions_created", "source_document_ids"}`, 컴파일: `{"sources_read", "pages_created", "pages_updated", "wiki_page_ids", "failed_pages", "schema_id"}` (`wiki_page_ids`는 이번 결과 문서 전체, `failed_pages`는 `[{"slug", "error_code"}]`), Dreaming: `{"sources_read", "pages_created", "pages_updated", "proposals_created", "source_version_ids", "failed_source_version_ids", "wiki_version_ids", "schema_id"}` (`source_version_ids`는 처리를 마친 원문 버전, `wiki_version_ids`는 자동 반영으로 만든 버전) |
 | `error_message` | `TEXT` | YES | - | 실패 사유 코드·설명 (**토큰 등 자격정보 절대 제외**) |
 | `started_at` | `TIMESTAMPTZ` | YES | - | 작업 시작 시각 (UTC) |
 | `finished_at` | `TIMESTAMPTZ` | YES | - | 작업 종료 시각 (UTC) |
+| `created_at` | `TIMESTAMPTZ` | NO | - | Job 생성(대기 시작) 시각 (UTC). 실행 전에 프로세스가 재시작돼 `queued`로 남은 Job을 가려내는 데 씀 |
 
 ## 11. `chat_log` *(RAG 챗봇 기록 & 검색 비교 평가)*
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |

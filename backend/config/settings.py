@@ -26,6 +26,13 @@ if not SECRET_KEY.strip():
 DEBUG = _parse_bool("DJANGO_DEBUG")
 ALLOWED_HOSTS = _parse_csv("DJANGO_ALLOWED_HOSTS")
 CORS_ALLOWED_ORIGINS = _parse_csv("CORS_ALLOWED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = _parse_csv("CSRF_TRUSTED_ORIGINS")
+
+# 운영에서는 Nginx가 HTTPS를 끝내고 HTTP로 넘긴다. 프록시가 붙인 X-Forwarded-Proto로 https 요청임을
+# 알아야 페이지네이션 next·previous 같은 절대 URL이 https로 만들어진다(혼합 콘텐츠 차단 방지).
+# 프록시 없이 이 헤더를 믿으면 클라이언트가 위조할 수 있으므로 프록시 뒤에서만 켠다
+if _parse_bool("DJANGO_BEHIND_HTTPS_PROXY"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -79,6 +86,22 @@ FIXTURE_DIRS = [BASE_DIR / "seeds"]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# 컨테이너 로그(docker logs)로 모으도록 모든 로그를 stdout에 남긴다.
+# Job 실패·재색인 건너뜀·Dreaming 원문 실패 경고가 여기에 나온다
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {
+        "stdout": {
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stdout",
+            "formatter": "plain",
+        }
+    },
+    "root": {"handlers": ["stdout"], "level": "INFO"},
+}
+
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
@@ -101,12 +124,15 @@ DEV_BYPASS_AUTH = _parse_bool("DEV_BYPASS_AUTH")
 INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN", "")
 FERNET_KEY = os.environ.get("FERNET_KEY", "")
 
-LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
+# LLM과 임베딩은 공급자가 달라(예: Anthropic · Google) 키를 따로 둔다
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
-LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
-LLM_LIGHT_MODEL = os.environ.get("LLM_LIGHT_MODEL", "gpt-4o-mini")
-EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "text-embedding-3-small")
-EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "1536"))
+LLM_MODEL = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
+LLM_LIGHT_MODEL = os.environ.get("LLM_LIGHT_MODEL", "claude-haiku-5-5")
+EMBEDDING_PROVIDER = os.environ.get("EMBEDDING_PROVIDER", "google_genai")
+EMBEDDING_API_KEY = os.environ.get("EMBEDDING_API_KEY", "")
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "gemini-embedding-2")
+EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
 
 SEARCH_BACKEND = os.environ.get("SEARCH_BACKEND", "elasticsearch")
 ES_URL = os.environ.get("ES_URL", "http://elasticsearch:9200")

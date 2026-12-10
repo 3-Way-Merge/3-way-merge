@@ -1,7 +1,7 @@
 # WBS 작업 목록 (`docs/WBS.md`)
 
 > 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`3. WBS` 시트 기준)
-> 에이전트가 `T01~T28`, `O01~O05` 작업 ID를 참조해 담당자·선행작업·완료 기준을 즉시 확인하기 위한 마크다운 스펙입니다.
+> 에이전트가 `T01~T28`, `O01~O05` 작업 ID를 참조해 담당자·선행작업·완료 기준을 바로 확인하도록 만든 마크다운 스펙입니다.
 
 - **일정**: 2026-12-07 ~ 2026-12-20 (12/7 계약 잠금 → 12/8~11 MVP 1 → 12/12~16 MVP 2 → 12/16~18 MVP 3·동결 → 12/19~20 안정화·인계)
 - **담당 매핑**: 최수빈(팀원 1 · `collector/`, `infra/`) · 홍석진(팀원 2 · `wiki/`, `dags/`, `seeds/`, `config/`) · 김혜현(팀원 3 · `frontend/`, `search_rag/`)
@@ -21,7 +21,7 @@
 | **T05** | MVP1 · 최수빈 | 2-a Notion API 수집·단건 URL/PDF 입력 | 12/08~12/09 | T02, T04, T28 | `collector/` 수집 API | 지원 블록 Markdown 변환(특수 블록 평문 폴백), 이미지 `bytes SHA-256` 로컬 영구 경로 저장, URL·PDF·텍스트 추출 |
 | **T06** | MVP1 · 최수빈 | SourceVersion 불변 저장·content_hash 중복 차단 | 12/09~12/10 | T05 | DB 명세, 원문 적재 | 동일 URL/해시 재수집 차단, 수정 원문은 불변 새 버전과 `SourceChunk` 생성 |
 | **T07** | MVP1 · 최수빈 | 원문 목록·스냅샷 조회 API 완성 | 12/10~12/11 | T06 | 원문 조회 API | `source_chunk_id`로 수집 당시 스냅샷 2~3줄 발췌와 원본 URL 반환 |
-| **T08** | MVP1 · 홍석진 | 프리셋 WikiSchema 3종·구조화 출력 정의 | 12/08 | T02 | WikiSchema 시드, 출력 JSON | 이슈 브리핑·논문 리서치·개념 위키 프리셋 및 인용 포함 JSON 규격 확정 |
+| **T08** | MVP1 · 홍석진 | 프리셋 WikiSchema 3종·구조화 출력 정의 | 12/08 | T02 | WikiSchema 시드, 출력 JSON | 이슈 브리핑·논문 리서치·개념 위키 프리셋 및 인용 포함 JSON 규격 확정; `GET /api/schemas/` |
 | **T09** | MVP1 · 홍석진 | LLM 컴파일 파이프라인(모의 스위치)·내부 링크 | 12/09~12/10 | T08, T04, T28 | `wiki/` 컴파일 모듈 | 시드 데이터 기반 컴파일, `[[slug\|표시제목]]` 내부 링크 매칭, 개발용 모의 LLM 스위치 |
 | **T10** | MVP1 · 홍석진 | 출처 코드 검증·job_id 폴링·WikiPage CRUD | 12/10~12/11 | T09, T06 | `wiki/` REST API | 인용 ID·인용문 코드 검증(실패 차단), `202 job_id`, 편집 저장(`user_edited`·`409`). Job 실행은 T28의 것을 쓰고, `reindex_wiki_page` 호출은 단위 테스트에서 대체한 뒤 실제 호출을 T13에서 확인 |
 | **T11** | MVP1 · 김혜현 | 3단 위키 뷰어·마크다운 에디터·스니펫 팝오버 | 12/08~12/10 | T02 | `frontend/` 위키 화면 | 예시 JSON 선행 개발, 기성 마크다운 에디터, `[1]` 클릭 시 원문 발췌 팝오버 |
@@ -31,7 +31,7 @@
 | **T15** | MVP2 · 홍석진 | Dreaming 증분 대조·Airflow DAG(보강 vs Proposal) | 12/14~12/15 | T13, T03 | `wiki/` Dreaming 서비스, `dags/` 래퍼 DAG | 독립 함수 구현 후 내부 HTTP 엔드포인트를 호출하는 Airflow DAG 래핑, `user_edited` 보호 및 충돌 시 Proposal 생성 |
 | **T16** | MVP2 · 김혜현 | ES Nori+dense_vector 색인·하이브리드 search_wiki | 12/11~12/14 | T10, T11, T03 | `search_rag/` ES 모듈 | 위키 소제목 단위 임베딩·`reindex_wiki_page` 및 `search_wiki(query, top_k, mode)` 완성 |
 | **T17** | MVP2 · 김혜현 | RAG 챗봇 API·패널 및 브리핑·Diff·제안·스키마 UI | 12/14~12/15 | T16, T12 | `search_rag/` 챗봇, 검수 UI | 출처 기반 RAG 답변·출처 이동, 모닝 브리핑 카드, `diff2html` 롤백, 제안 수락 UI, Google 로그인 UI |
-| **T18** | MVP2 · 홍석진 | Proposal 수락·거절, Diff·롤백, 브리핑, 대화형 스키마 API | 12/15~12/16 | T15 | `wiki/` 검수·스키마 API | 기준 버전 검증 후 제안 수락(재색인 호출), 롤백, 브리핑 집계, LLM 대화 스키마 |
+| **T18** | MVP2 · 홍석진 | Proposal 수락·거절, Diff·롤백, 브리핑, 대화형 스키마 API | 12/15~12/16 | T15 | `wiki/` 검수·스키마 API | 기준 버전 검증 후 제안 수락(재색인 호출), 롤백, 브리핑 집계, LLM 대화 스키마; `POST /api/schemas/` |
 | **T19** | MVP2 · 최수빈 | Notion 증분 수집(last_edited)·이미지 재시도 보강 | 12/15 | T14 | 증분 수집 태스크 | 변경 페이지만 증분 수집해 Dreaming DAG에 공급, 만료 이미지 재조회·다운로드 재시도 보강 |
 | **T20** | MVP2 · 공동 | 8GB 서버 시험 배포(HTTPS·ES 1~2GB·LocalExecutor) | 12/14~12/15 | T13 | HTTPS URL, 배포 가이드 | 원격 8GB 서버에서 로그인·수집·컴파일·ES 구동 및 메모리 점유율 1차 확인 |
 | **T21** | MVP2 · 통합(공동) | 2차 통합: Dreaming·검수·ES RAG 챗봇 E2E | 12/16 | T17, T18, T19, T20 | MVP 2 시연, 실연동 완료 | Dreaming→브리핑·Diff·Proposal 수락→ES 재색인→RAG 출처 이동 전 과정 통과 |

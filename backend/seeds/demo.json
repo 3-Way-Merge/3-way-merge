@@ -19,7 +19,128 @@
       "name": "개념 위키",
       "mode": "preset",
       "revision": 1,
-      "rules_json": {},
+      "rules_json": {
+        "sections": [
+          "개요",
+          "핵심 원리",
+          "활용 사례",
+          "관련 개념"
+        ],
+        "preserve_questions": true,
+        "classification_criteria": "핵심 기술 개념 단위로 문서 분리",
+        "categories": [
+          {
+            "name": "검색",
+            "description": "색인·검색·랭킹 개념"
+          },
+          {
+            "name": "생성",
+            "description": "LLM 생성·프롬프트 개념"
+          }
+        ],
+        "relation_types": [
+          {
+            "type": "broader",
+            "criteria": "대상 문서가 이 문서를 포함하는 더 넓은 개념일 때"
+          },
+          {
+            "type": "prerequisite",
+            "criteria": "대상 문서를 모르면 이 문서를 이해하기 어려울 때"
+          },
+          {
+            "type": "contrasts",
+            "criteria": "같은 문제를 다른 방식으로 풀어 자주 비교되는 개념일 때"
+          }
+        ]
+      },
+      "created_at": "2026-12-07T09:00:00Z"
+    }
+  },
+  {
+    "model": "wiki.wikischema",
+    "pk": "00000005-0000-4000-8000-000000000002",
+    "fields": {
+      "name": "논문 리서치",
+      "mode": "preset",
+      "revision": 1,
+      "rules_json": {
+        "sections": [
+          "문제 정의",
+          "제안 방법",
+          "실험 결과",
+          "한계 및 후속 질문"
+        ],
+        "preserve_questions": true,
+        "classification_criteria": "연구 주제 및 방법론 단위로 문서 분리",
+        "categories": [
+          {
+            "name": "검색",
+            "description": "색인·검색·랭킹 개념"
+          },
+          {
+            "name": "생성",
+            "description": "LLM 생성·프롬프트 개념"
+          }
+        ],
+        "relation_types": [
+          {
+            "type": "broader",
+            "criteria": "대상 문서가 이 문서를 포함하는 더 넓은 개념일 때"
+          },
+          {
+            "type": "prerequisite",
+            "criteria": "대상 문서를 모르면 이 문서를 이해하기 어려울 때"
+          },
+          {
+            "type": "contrasts",
+            "criteria": "같은 문제를 다른 방식으로 풀어 자주 비교되는 개념일 때"
+          }
+        ]
+      },
+      "created_at": "2026-12-07T09:00:00Z"
+    }
+  },
+  {
+    "model": "wiki.wikischema",
+    "pk": "00000005-0000-4000-8000-000000000003",
+    "fields": {
+      "name": "이슈 브리핑",
+      "mode": "preset",
+      "revision": 1,
+      "rules_json": {
+        "sections": [
+          "요약",
+          "배경",
+          "최신 동향",
+          "쟁점"
+        ],
+        "preserve_questions": false,
+        "classification_criteria": "주요 기술 이슈 단위로 문서 분리",
+        "categories": [
+          {
+            "name": "검색",
+            "description": "색인·검색·랭킹 개념"
+          },
+          {
+            "name": "생성",
+            "description": "LLM 생성·프롬프트 개념"
+          }
+        ],
+        "relation_types": [
+          {
+            "type": "broader",
+            "criteria": "대상 문서가 이 문서를 포함하는 더 넓은 개념일 때"
+          },
+          {
+            "type": "prerequisite",
+            "criteria": "대상 문서를 모르면 이 문서를 이해하기 어려울 때"
+          },
+          {
+            "type": "contrasts",
+            "criteria": "같은 문제를 다른 방식으로 풀어 자주 비교되는 개념일 때"
+          }
+        ]
+      },
       "created_at": "2026-12-07T09:00:00Z"
     }
   },
