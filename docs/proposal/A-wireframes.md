@@ -12,7 +12,7 @@
   - 그 전까지 화면은 `VITE_USE_MOCK_API=true`로 Mock 데이터를 쓴다.
 - **이름의 기준**: API 경로와 필드명은 `docs/SPEC.md` §7과 `docs/contracts/api_examples.json`을, 테이블과 컬럼명은 `docs/DB_SPEC.md`를 그대로 따랐다 [확인].
 - **예시 값**: 시드 원문 5건과 시드 위키 5건(`rag`, `embedding`, `bm25`, `hybrid-search`, `chunking`)을 썼다. 출처는 `backend/seeds/`다 [확인].
-  - 야간 Dreaming 이후의 상태는 `backend/wiki/tests/test_dreaming.py` 시나리오를 따랐다. 원문 3건을 읽어 보강 1건(`hybrid-search` v2)은 자동 반영하고, 충돌 1건(`chunking`)은 제안으로 만들고, 노이즈 1건은 무시한다 [확인]. 이 테스트는 LLM 응답과 `search_wiki`를 가짜로 바꿔 끼우므로, 실제 LLM이 같은 분기를 낼지는 [미확인]이다.
+  - 야간 Dreaming 이후의 상태는 `backend/wiki/tests/test_dreaming.py` 시나리오를 따랐다. 원문 3건을 읽어 보강 1건(`hybrid-search` v2)은 자동 반영하고, 충돌 1건(`chunking`)은 제안으로 만들고, 노이즈 1건은 무시한다 [확인]. 이 테스트는 LLM 응답과 `search_wiki`를 가짜로 바꿔 끼운다. 실제 LLM 녹화(PR #23)는 더 많이 고쳐서, 컴파일 문서 6개(`vector-search` 추가)와 Dreaming 자동 보강 2·새 문서 1(`rrf`)·제안 3이 나왔다 [확인]. 와이어프레임은 화면 구성을 보이려고 단순한 테스트 시나리오를 그대로 그렸고, 시연 수치는 1절(1.5)이 기준이다.
   - 그 안의 문장(RRF 문장, `after_text`)과 추가 위치(`결과 합치기`)는 실제 LLM이 쓴 것이 아니라 예시다 [가정].
   - 화면 순서는 1.5 시연과 같다(→ 1절(1.5)). S05·S06과 S09 상태 B는 6~7단계(`청킹` 제안 수락 → Diff → 되돌리기)를, S09는 10단계(`하이브리드 검색` 타임라인)를 그렸다.
   - 원문 03~05의 `source_type`은 시드 manifest와 `api_examples.json`대로 `url`로 그렸다. 1.5 시연에서는 이 원문들을 텍스트(`text`)로 입력한다.
