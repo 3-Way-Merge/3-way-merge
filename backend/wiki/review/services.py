@@ -79,7 +79,8 @@ def _accept(proposal: Proposal, page: WikiPage) -> None:
     if op != "add":
         # op 키가 없는 이전 형식은 기존 문장 텍스트로 대상을 찾는다
         sid = sid or next((k for k, v in texts.items() if v == candidate["before_text"]), None)
-        if sid not in texts or _squash(texts[sid]) != _squash(candidate["before_text"]):
+        # 공백까지 그대로 비교한다. 인라인 코드의 공백만 바꾼 직접 편집도 다른 문장이다
+        if sid not in texts or texts[sid] != candidate["before_text"]:
             raise VersionConflict(STALE_PROPOSAL)
     citations = [
         (c.sentence_id, str(c.source_chunk_id), c.quote_text)
@@ -122,10 +123,6 @@ def _accept(proposal: Proposal, page: WikiPage) -> None:
         change_summary=candidate.get("change_summary") or f"제안 수락: {proposal.reason}",
         author_type=WikiVersion.AuthorType.PROPOSAL_ACCEPT,
     )
-
-
-def _squash(text: str) -> str:
-    return " ".join(text.split())
 
 
 def latest_briefing() -> dict:

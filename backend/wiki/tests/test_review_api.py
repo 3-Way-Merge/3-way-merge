@@ -199,3 +199,36 @@ def test_accepting_delete_does_not_revive_a_duplicate_marker(api):
     v3 = WikiVersion.objects.get(wiki_page_id=CHUNKING_ID, version_no=3)
     assert response.status_code == 200
     assert "s1" not in [s["sentence_id"] for s in v3.sentences_json]
+
+
+def test_accepting_citation_only_change_creates_version_with_new_source(
+    api, django_capture_on_commit_callbacks, reindex_calls
+):
+    v1 = _v1()
+    s1 = v1.sentences_json[0]["text"]
+    proposal = _propose("replace", "s1", after=s1)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = _decide(api, proposal)
+
+    v2 = WikiVersion.objects.get(wiki_page_id=CHUNKING_ID, version_no=2)
+    assert response.json()["new_version_no"] == 2
+    assert v2.body_md == v1.body_md
+    quotes = WikiCitation.objects.filter(wiki_version=v2, sentence_id="s1")
+    assert [c.quote_text for c in quotes] == [QUOTE]
+    assert reindex_calls == [CHUNKING_ID]
+
+
+def test_whitespace_only_user_edit_of_target_sentence_blocks_stale_proposal(api):
+    v1 = _v1()
+    s1 = v1.sentences_json[0]["text"]
+    proposal = _propose("replace", "s1")
+    edited = v1.body_md.replace(s1, s1.replace(" ", "  ", 1))
+    api.put(
+        f"/api/wiki/pages/{CHUNKING_ID}/", {"base_version_no": 1, "body_md": edited}, format="json"
+    )
+
+    response = _decide(api, proposal)
+
+    assert response.status_code == 409
+    assert Proposal.objects.get(pk=proposal.pk).status == "pending"
