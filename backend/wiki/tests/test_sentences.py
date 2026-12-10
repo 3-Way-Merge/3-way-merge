@@ -49,3 +49,9 @@ def test_non_marker_brackets_are_ignored(body):
 
 def test_duplicate_marker_keeps_first_only():
     assert _texts("가 문장.[1] 나 문장.[1]") == [(1, "가 문장.")]
+
+
+def test_indented_code_fence_inside_list_is_masked():
+    body = "- 예시 문장이다.[1]\n  ```python\n  a[2]\n  ```"
+
+    assert _texts(body) == [(1, "예시 문장이다.")]
