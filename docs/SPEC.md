@@ -124,6 +124,8 @@
     - `gemini-embedding-2`: 기본 3072차원이고 `output_dimensionality`로 128~3072 중 고릅니다(768·1536 권장, 줄인 벡터도 정규화되어 나옴). 입력 한도는 8,192토큰입니다. `task_type`을 받지 않으므로 질의는 `task: search result | query: {질문}`, 문서(위키 섹션)는 `title: {소제목} | text: {본문}` 형식으로 텍스트에 넣고, 색인과 질의에 같은 형식을 씁니다(Google AI Studio 문서 기준). LangChain `GoogleGenerativeAIEmbeddings.embed_documents`는 기본으로 `task_type=RETRIEVAL_DOCUMENT`를 보내므로, 실제 키로 이 조합이 오류 없이 동작하는지 먼저 확인합니다 [미확인]. 문제가 되면 `google-genai` SDK의 `client.models.embed_content`를 직접 씁니다.
     - 무료 등급은 입력이 Google 제품 개선에 쓰입니다. 개인 필기를 보내지 않으려면 결제를 연결한 유료 등급을 씁니다(입력 100만 토큰당 $0.20).
     - 로컬 임베딩으로 바꿀 때(Plan B)는 `EMBEDDING_PROVIDER=ollama`(또는 `huggingface`), `EMBEDDING_MODEL`·`EMBEDDING_DIM`을 그 모델에 맞추고 `EMBEDDING_API_KEY`는 비웁니다. 호출부(`search_wiki`·`reindex_wiki_page`)는 바뀌지 않습니다.
+    - 키는 `EMBEDDING_API_KEY`를 임베딩 클라이언트 생성자에 직접 넘깁니다(환경의 `GOOGLE_API_KEY`를 몰래 쓰지 않게).
+    - **임베딩을 만들 수 없을 때**(API 공급자인데 `EMBEDDING_API_KEY`가 비었거나 호출이 실패할 때) `search_rag`는 예외를 올리지 않고 키워드 검색으로 내려갑니다. `reindex_wiki_page`는 `embedding` 없이 텍스트 필드만 색인하고, `search_wiki(mode="hybrid")`는 `keyword` 결과를 돌려주며 경고 로그를 남깁니다. `mode="vector"`만 오류를 냅니다(평가용 모드라 조용히 바꾸지 않음). 이 폴백은 장애 대응이지 기본 구성이 아니므로, 10문항 평가(§4) 전에 `embedding`이 있는 섹션 수가 전체 섹션 수와 같은지 확인합니다.
 - **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르면 `401`을 반환합니다.
 
 ### 공용 백엔드 기반
