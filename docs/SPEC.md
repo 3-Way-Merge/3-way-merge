@@ -120,7 +120,7 @@
   - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종
   - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종
   - 임베딩 모델: `EMBEDDING_MODEL` 1종 + 벡터 차원수 `EMBEDDING_DIM` (예: `text-embedding-3-small`, `1536`차원). 차원수는 ES 매핑과 일치해야 하므로 모델을 바꾸면 인덱스를 다시 만듭니다.
-- **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르면 `401`을 반환합니다.
+- **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르거나 `INTERNAL_API_TOKEN`이 비어 있으면 `401`(`UNAUTHORIZED`, `유효한 내부 인증 토큰이 필요합니다.`)을 반환합니다. 사용자 인증(`DEV_BYPASS_AUTH`, JWT)과 상관없이 토큰을 요구합니다. DAG가 Job 결과를 확인할 수 있도록 `GET /api/jobs/{job_id}/`는 사용자 인증 또는 이 토큰을 받습니다.
 
 ### 공용 백엔드 기반
 세 앱(`collector`, `wiki`, `search_rag`)이 함께 쓰는 기반입니다. 관리자는 홍석진입니다.
@@ -129,7 +129,8 @@
 | --- | --- | --- |
 | `backend/config/authentication.py` | `DevBypassAuthentication`: `DEV_BYPASS_AUTH=true`면 `demo@local` 사용자를 인증(없으면 생성), 아니면 아무도 인증하지 않음. `authenticate_header`는 `Bearer`라 미인증은 `401` | `config/settings.py`의 `DEFAULT_AUTHENTICATION_CLASSES` (기본 권한 `IsAuthenticated`) |
 | `backend/config/exceptions.py` | `api_exception_handler`: 모든 에러 응답을 `{"error_code", "message", "detail"}`로 변환. `ApiError`: 도메인 에러가 상속하는 기반 클래스 (`docs/CONVENTIONS.md` §3) | `config/settings.py`의 `EXCEPTION_HANDLER` |
-| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행 | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
+| `backend/config/authentication.py` | `InternalTokenRequired`: 내부 엔드포인트 permission (토큰이 없으면 위 `401`). `HasInternalToken`: `IsAuthenticated \| HasInternalToken`처럼 사용자 인증의 대안으로 쓰는 permission | `/api/internal/...` 뷰의 `permission_classes` (T15, T22) |
+| `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행. `find_active_job`: 같은 `job_type`·`input_hash`로 대기·실행 중인 Job 조회(2시간 넘게 `running`인 Job은 제외) | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
 | `GET /api/jobs/{job_id}/` | Job 상태 조회 (§7.2) | 프론트엔드 폴링 |
 
 ```python
@@ -196,7 +197,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `POST` | `/api/schemas/` | 새 스키마 생성 | `201` · MVP 2 (T18). `revision`은 같은 `name`의 최대값 + 1(처음이면 1). `rules_json`이 §8.3 규칙을 어기면 `400` |
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2 |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
-| `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격 |
+| `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격. 사용자 인증 또는 `X-Internal-Token`(DAG용) |
 | `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
 | `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3. `version_no` 내림차순. Diff는 서버가 계산하지 않고 프론트엔드가 두 버전의 `body_md`로 만듦 |
@@ -204,7 +205,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `GET` | `/api/proposals/` | 승인 대기 제안 목록 | |
 | `POST` | `/api/proposals/{proposal_id}/decision/` | 제안 `accept` 또는 `reject` | `accept` 시 새 버전 + 재색인 |
 | `GET` | `/api/briefing/latest/` | 최근 야간 Dreaming 모닝 브리핑 요약 | `Job.result_summary` 기반 |
-| `POST` | `/api/internal/dreaming/run/` | Airflow 전용 Dreaming 실행 트리거 | `X-Internal-Token` 필수 |
+| `POST` | `/api/internal/dreaming/run/` | Airflow 전용 Dreaming 실행 트리거 | `X-Internal-Token` 필수. 대기·실행 중인 Dreaming Job이 있으면 그 `job_id`를 돌려줌 |
 
 ### 7.3 검색 및 RAG 챗봇 (`search_rag/`)
 | Method | Endpoint | 설명 | 비고 |
@@ -269,6 +270,14 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
   - 기존 위키의 핵심 정의·수치·결론과 **충돌(conflict)**하는 새 원문 발견
   - 기존 섹션이나 문장의 **삭제(delete)**가 필요한 경우
   - 사용자가 직접 수정해 보호 표시된 **`user_edited=True`** 문서를 변경하려는 경우
+- **처리 대상 원문**: 문서마다 최신 `SourceVersion` 중 어느 위키 버전에도 인용되지 않았고, 성공한 Dreaming Job의 `result_summary.source_version_ids`에도 없는 것입니다. 원문 v2라면 이전 버전과 같은 문단(공백 정규화 후 같은 청크)은 빼고 대조합니다.
+- **대조 방법**: 원문마다 제목과 앞 청크 3개로 `search_wiki`를 불러 후보 위키 문서 3개를 고르고, LLM에 후보 문서의 문장 목록(`s{n}`)과 원문 청크를 함께 줍니다. 출력은 §8.4 형식이며, 분기는 LLM이 아니라 코드가 `op`로 정합니다.
+  - `add` → 자동 반영(그 소제목 끝에 ` 문장[n]`을 붙인 새 버전, `author_type=llm`). 소제목이 없으면 본문 끝에 새 `##` 소제목을 만듭니다. 새 번호는 본문 마커와 문장 ID 중 가장 큰 번호 + 1입니다.
+  - `replace` → `Proposal(reason="conflict")`, `delete` → `Proposal(reason="delete")`
+  - `user_edited=True` 문서(LLM 응답을 기다리는 동안 켜진 경우 포함)는 `add`를 포함한 모든 변경을 `Proposal(reason="user_edited")`로 만듭니다.
+  - 한 문서에 자동 반영과 제안이 함께 있으면 자동 버전을 먼저 만들고, 제안의 `base_version_id`는 그 새 버전입니다.
+  - `new_pages`는 이미 있는 slug가 아니면 컴파일과 같은 규칙(§8.1)으로 새 문서를 만듭니다. 새 문서의 스키마는 Job 시작 시 한 번 정합니다: 최근 성공한 컴파일 Job의 `result_summary.schema_id`, 없으면 프리셋 `개념 위키`.
+- **실패 처리**: 원문 하나를 트랜잭션 하나로 처리합니다. 출처 검증에 실패하면 오류 목록으로 1회 다시 쓰게 하고, 그래도 실패한 원문은 반영하지 않고 `failed_source_version_ids`에 남겨 다음 실행에서 다시 고릅니다. 처리할 원문이 있었는데 성공이 0건이면 Job을 실패로 기록합니다.
 
 ### 8.3 `WikiSchema.rules_json` 구조
 사용자가 정하는 정리 규칙입니다. 프리셋 선택(`FR-05`)이나 LLM과의 대화(`FR-06`)로 만들고, 컴파일·Dreaming 프롬프트에 넣습니다.
@@ -304,3 +313,33 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `broader` | 대상 문서가 이 문서의 상위 개념 |
 | `prerequisite` | 대상 문서가 이 문서의 선행지식 |
 | `contrasts` | 이 문서와 대상 문서가 대조되는 개념. 방향이 없으므로 조회할 때는 양쪽에서 모두 찾습니다 |
+
+### 8.4 Dreaming 출력 포맷
+
+LLM은 원문 하나에 대해 아래 JSON을 돌려줍니다. 응답은 느슨하게 받고(`backend/wiki/compiler/output.py`의 `LlmDreamingResult`) 코드로 검증합니다.
+
+```json
+{
+  "relevant": true,
+  "updates": [
+    {
+      "slug": "hybrid-search",
+      "change_summary": "RRF 순위 결합 원리 보강",
+      "ops": [
+        {
+          "op": "add",
+          "sentence_id": null,
+          "section_title": "핵심 원리",
+          "text": "RRF는 순위만으로 두 검색 결과를 결합한다.",
+          "citations": [{"source_chunk_id": "uuid", "quote_text": "원문에서 그대로 복사한 10자 이상"}]
+        }
+      ]
+    }
+  ],
+  "new_pages": []
+}
+```
+- `relevant=false`면 그 원문은 무시합니다(노이즈).
+- `op`는 `add`·`replace`·`delete` 중 하나입니다. `replace`·`delete`의 `sentence_id`는 후보 문서 현재 버전의 문장 ID여야 하고, `add`·`replace`는 `text`와 인용 1개 이상이 필요합니다. 인용은 §8.1의 인용 일치 규칙으로 검증합니다.
+- `text`는 한 줄 한 문장으로 정리합니다(줄바꿈·`[n]` 마커·앞쪽 `#` 제거). `slug`는 후보 문서여야 합니다.
+- `new_pages` 항목은 §8.1 컴파일 출력과 같은 형식입니다.

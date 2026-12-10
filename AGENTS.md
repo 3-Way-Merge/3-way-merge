@@ -20,7 +20,7 @@
 | `docs/SPEC.md` §5 | 시스템 아키텍처 그림, Notion 파싱 범위, 모델 환경변수(`LLM_MODEL` 등), 내부 엔드포인트 인증(`X-Internal-Token`) | 구성 요소 간 호출 방향이나 환경변수를 확인할 때 |
 | `docs/SPEC.md` §6 | 앱별 모델 배치(§6.1), Elasticsearch `wiki_sections` 인덱스 필드(§6.2) | 모델을 어느 앱에 둘지, ES 문서 필드명을 확인할 때 |
 | `docs/SPEC.md` §7 | REST API 엔드포인트 표: `collector`·토픽 수집 내부 엔드포인트(§7.1), `wiki`·Dreaming 내부 엔드포인트(§7.2), `search_rag`(§7.3) | API를 구현하거나 호출할 때 |
-| `docs/SPEC.md` §8 | 컴파일 출력 JSON 포맷(§8.1), Dreaming 자동 반영 vs `Proposal` 분기 기준(§8.2), `WikiSchema.rules_json` 구조와 관계 유형(§8.3) | LLM 입출력·Dreaming을 구현할 때 |
+| `docs/SPEC.md` §8 | 컴파일 출력 JSON 포맷(§8.1), Dreaming 자동 반영 vs `Proposal` 분기 기준(§8.2), `WikiSchema.rules_json` 구조와 관계 유형(§8.3), Dreaming 출력 포맷(§8.4) | LLM 입출력·Dreaming을 구현할 때 |
 | `docs/DB_SPEC.md` | 공통 DB 규칙(PK `UUID`, UTC, 불변 테이블)과 PostgreSQL 12개 테이블(§1~12)의 컬럼·타입·Null·Key·제약조건 | 모델·마이그레이션·쿼리를 작성할 때 |
 | `docs/WBS.md` | 필수 작업 `T01~T28`, 선택·Plan B 작업 `O01~O05`의 담당자·기간·선행작업·완료 기준 | 사용자가 작업 ID를 언급하거나 브랜치명을 지을 때 |
 | `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4), Post-MVP 확장 계획(§5) | 범위·일정·우선순위를 판단할 때 |
