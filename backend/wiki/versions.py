@@ -30,7 +30,7 @@ def create_version(
     change_summary: str | None,
     author_type: str,
 ) -> WikiVersion | None:
-    """새 버전을 만들고 page를 저장한다. 본문·metadata·관계가 현재 버전과 같으면 None.
+    """새 버전을 만들고 page를 저장한다. 본문·인용·metadata·관계가 현재 버전과 같으면 None.
 
     호출자는 `transaction.atomic()` 안에서 page를 `select_for_update()`로 잠근 뒤 부른다.
     `citations`는 (sentence_id, source_chunk_id, quote_text), `relations`는 (target_page_id, type).
@@ -41,6 +41,8 @@ def create_version(
         and current.body_md == body_md
         and current.metadata_json == metadata
         and _relations(current) == relations
+        # 출처만 바뀐 변경(같은 문장의 근거 교체)도 새 버전이다
+        and citations_of(current) == set(citations)
     ):
         return None
     version = WikiVersion.objects.create(
@@ -64,6 +66,14 @@ def create_version(
     page.save()
     transaction.on_commit(partial(_reindex, page.pk))
     return version
+
+
+def citations_of(version: WikiVersion) -> set[tuple[str, str, str]]:
+    rows = WikiCitation.objects.filter(wiki_version=version)
+    return {
+        (s, str(c), q)
+        for s, c, q in rows.values_list("sentence_id", "source_chunk_id", "quote_text")
+    }
 
 
 def _relations(version: WikiVersion) -> set[tuple[str, str]]:
