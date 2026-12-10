@@ -142,6 +142,7 @@ SCHEMA = {
             "error_message": True,
             "started_at": True,
             "finished_at": True,
+            "created_at": False,
         },
         "unique": [],
         "fk": {},
