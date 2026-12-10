@@ -1,0 +1,173 @@
+"""단건 입력(텍스트 · URL HTML · PDF) 추출 단위테스트."""
+
+from __future__ import annotations
+
+import io
+
+import pytest
+from pypdf import PdfWriter
+
+from collector.exceptions import InvalidSourceInputError
+from collector.ingest.extractors import (
+    MAX_PDF_PAGES,
+    extract_pdf_source,
+    extract_text_source,
+    extract_url_source,
+)
+from collector.ingest.security import FetchedResource
+
+
+def _build_minimal_pdf_bytes(page_texts: list[str]) -> bytes:
+    """외부 바이너리 픽스처 없이 pypdf가 읽을 수 있는 최소 유효 PDF 바이트를 생성한다."""
+    objects: list[bytes] = []
+    # 1: Catalog, 2: Pages, 3: Font (Helvetica)
+    page_obj_ids: list[int] = []
+    next_id = 4
+    page_entries: list[tuple[int, int, str]] = []
+    for text in page_texts:
+        page_id = next_id
+        content_id = next_id + 1
+        next_id += 2
+        page_obj_ids.append(page_id)
+        page_entries.append((page_id, content_id, text))
+
+    kids = " ".join(f"{pid} 0 R" for pid in page_obj_ids)
+    objects.append(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    objects.append(
+        f"2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {len(page_obj_ids)} >>\nendobj\n".encode()
+    )
+    objects.append(b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+
+    for page_id, content_id, text in page_entries:
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream = f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET\n".encode()
+        objects.append(
+            (
+                f"{page_id} 0 obj\n"
+                f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                f"/Resources << /Font << /F1 3 0 R >> >> /Contents {content_id} 0 R >>\n"
+                f"endobj\n"
+            ).encode()
+        )
+        objects.append(
+            (f"{content_id} 0 obj\n<< /Length {len(stream)} >>\nstream\n").encode()
+            + stream
+            + b"endstream\nendobj\n"
+        )
+
+    buf = io.BytesIO()
+    buf.write(b"%PDF-1.4\n")
+    offsets: list[int] = [0]
+    for obj in objects:
+        offsets.append(buf.tell())
+        buf.write(obj)
+
+    xref_pos = buf.tell()
+    buf.write(f"xref\n0 {len(offsets)}\n".encode())
+    buf.write(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        buf.write(f"{off:010d} 00000 n \n".encode())
+    buf.write(
+        (
+            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n"
+        ).encode()
+    )
+    return buf.getvalue()
+
+
+def test_extract_text_source_normalizes_lf_and_builds_hash_external_id():
+    draft_lf = extract_text_source(title="노트", text="첫 문단\n\n둘째 문단")
+    draft_crlf = extract_text_source(title="노트", text="첫 문단\r\n\r\n둘째 문단")
+
+    assert draft_lf.content_hash == draft_crlf.content_hash
+    assert draft_lf.external_id == f"text:{draft_lf.content_hash}"
+    assert [(c.locator, c.ordinal, c.body_text) for c in draft_lf.chunks] == [
+        ("p1", 1, "첫 문단"),
+        ("p2", 2, "둘째 문단"),
+    ]
+
+
+def test_extract_url_source_strips_scripts_and_extracts_article_blocks():
+    html = """
+    <html>
+      <head>
+        <title>  RRF Guide  </title>
+        <style>body { color: red; }</style>
+        <script>alert("noise")</script>
+      </head>
+      <body>
+        <nav><p>메뉴 노이즈</p></nav>
+        <article>
+          <h1>하이브리드 검색에서 RRF</h1>
+          <p>RRF는 점수 대신 순위만 사용한다.</p>
+          <ul><li>상수 k는 60을 쓴다.</li></ul>
+        </article>
+      </body>
+    </html>
+    """
+
+    def fake_fetch(target_url: str) -> FetchedResource:
+        return FetchedResource(
+            url=target_url,
+            content=html.encode("utf-8"),
+            content_type="text/html; charset=utf-8",
+        )
+
+    draft = extract_url_source(
+        url="HTTPS://Example.COM/articles/rrf#top",
+        fetcher=fake_fetch,
+    )
+
+    assert draft.external_id == "https://example.com/articles/rrf"
+    assert draft.original_url == "https://example.com/articles/rrf"
+    assert draft.title == "RRF Guide"
+    assert "alert" not in draft.body_md
+    assert "메뉴 노이즈" not in draft.body_md
+    assert "# 하이브리드 검색에서 RRF" in draft.body_md
+    assert "RRF는 점수 대신 순위만 사용한다." in draft.body_md
+    assert "- 상수 k는 60을 쓴다." in draft.body_md
+    assert [c.locator for c in draft.chunks] == ["p1", "p2", "p3"]
+
+
+def test_extract_pdf_source_extracts_multipage_chunks_and_hash_id():
+    pdf_bytes = _build_minimal_pdf_bytes(["First page RAG notes", "Second page RRF fusion"])
+    draft = extract_pdf_source(title="RAG Paper", pdf_bytes=pdf_bytes)
+
+    assert draft.source_type == "pdf"
+    assert draft.external_id == f"pdf:{draft.content_hash}"
+    assert len(draft.chunks) == 2
+    assert draft.chunks[0].locator == "page:1:p:1"
+    assert "First page RAG notes" in draft.chunks[0].body_text
+    assert draft.chunks[1].locator == "page:2:p:1"
+    assert "Second page RRF fusion" in draft.chunks[1].body_text
+
+
+def test_extract_pdf_source_rejects_corrupted_empty_encrypted_and_too_many_pages():
+    with pytest.raises(InvalidSourceInputError):
+        extract_pdf_source(title="손상", pdf_bytes=b"not-a-pdf")
+
+    # 빈 페이지(스캔 전용/텍스트 없음)
+    blank_writer = PdfWriter()
+    blank_writer.add_blank_page(width=200, height=200)
+    blank_buf = io.BytesIO()
+    blank_writer.write(blank_buf)
+    with pytest.raises(InvalidSourceInputError):
+        extract_pdf_source(title="빈 PDF", pdf_bytes=blank_buf.getvalue())
+
+    # 암호화 PDF
+    enc_writer = PdfWriter()
+    enc_writer.add_blank_page(width=200, height=200)
+    enc_writer.encrypt("secret")
+    enc_buf = io.BytesIO()
+    enc_writer.write(enc_buf)
+    with pytest.raises(InvalidSourceInputError):
+        extract_pdf_source(title="암호화 PDF", pdf_bytes=enc_buf.getvalue())
+
+    # 페이지 수 상한 초과
+    many_writer = PdfWriter()
+    for _ in range(MAX_PDF_PAGES + 1):
+        many_writer.add_blank_page(width=200, height=200)
+    many_buf = io.BytesIO()
+    many_writer.write(many_buf)
+    with pytest.raises(InvalidSourceInputError):
+        extract_pdf_source(title="초과 PDF", pdf_bytes=many_buf.getvalue())
