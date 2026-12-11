@@ -794,27 +794,6 @@
         }
       },
       {
-        "name": "Claude 구독 요금제(공식 CLI) 연결: 키 없음, 서버의 CLI 로그인만 확인, 임베딩 없음 → 키워드 검색",
-        "request": {
-          "subscription": "claude",
-          "chat_model": "claude-sonnet-5-5"
-        },
-        "status": 200,
-        "body": {
-          "source": "user",
-          "provider": "claude_cli",
-          "key_hint": null,
-          "chat_model": "claude-sonnet-5-5",
-          "embedding_model": null,
-          "available_models": [
-            "claude-haiku-5-5",
-            "claude-sonnet-5-5",
-            "claude-opus-5-5"
-          ],
-          "reindex_job_id": null
-        }
-      },
-      {
         "name": "Claude 구독(공식 CLI) 추가 연결: 키 없음, 서버의 CLI 로그인만 확인, 임베딩은 GMS 연결이 계속 맡음",
         "request": {
           "subscription": "claude"
