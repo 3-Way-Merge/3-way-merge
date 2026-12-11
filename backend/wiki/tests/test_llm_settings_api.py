@@ -15,6 +15,13 @@ PROVIDERS = "/api/llm-settings/providers/"
 ANTHROPIC_KEY = "sk-ant-api03-user-key-000000000000abcd"
 OPENAI_KEY = "sk-proj-user-key-0000000000000000efgh"
 GMS_KEY = "S16P01-team-gms-key-000wxyz"
+GEMINI_KEY = "AIzaSy-user-key-000000000"
+# 공급자별 모델 목록 API: (주소, 키를 싣는 헤더, 헤더 값)
+MODEL_LISTS = {
+    "openai": ("https://api.openai.com/v1/models", "Authorization", "Bearer {}"),
+    "anthropic": ("https://api.anthropic.com/v1/models", "x-api-key", "{}"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/models", "x-goog-api-key", "{}"),
+}
 BODY_KEYS = {"source", "providers", "main", "light", "embedding", "reindex_job_id"}
 
 
@@ -38,13 +45,18 @@ def _example(name):
 
 @pytest.fixture
 def listed(monkeypatch):
-    """공급자 모델 목록 API 응답을 정한다. {URL 일부: (상태, 본문)}"""
+    """공급자 모델 목록 API 응답을 정한다. {공급자: (키, 상태, 본문)}
+
+    키가 그 공급자의 공식 주소로만, 정해진 헤더로만 가는지(주소에는 싣지 않는지)도 본다.
+    """
     replies = {}
 
     def fake_get(url, headers, timeout, follow_redirects):
         assert follow_redirects is False
-        for part, (status, body) in replies.items():
-            if part in url:
+        for provider, (key, status, body) in replies.items():
+            prefix, header, value = MODEL_LISTS[provider]
+            if url.startswith(prefix):
+                assert headers[header] == value.format(key) and key not in url
                 return httpx.Response(status, json=body)
         raise httpx.ConnectError("unexpected")
 
@@ -91,7 +103,8 @@ def test_first_connection_takes_main_and_light_and_hides_the_key(client):
 
 
 def test_models_are_loaded_from_the_provider_and_choices_span_connections(client, listed):
-    listed["api.openai.com"] = (
+    listed["openai"] = (
+        OPENAI_KEY,
         200,
         {
             "data": [
@@ -102,7 +115,8 @@ def test_models_are_loaded_from_the_provider_and_choices_span_connections(client
             ]
         },
     )
-    listed["api.anthropic.com"] = (
+    listed["anthropic"] = (
+        ANTHROPIC_KEY,
         200,
         {"data": [{"id": "claude-sonnet-5-5"}, {"id": "claude-haiku-5-5"}]},
     )
@@ -132,7 +146,8 @@ def test_models_are_loaded_from_the_provider_and_choices_span_connections(client
 
 
 def test_gemini_model_list_keeps_only_generate_content_models(client, listed):
-    listed["generativelanguage"] = (
+    listed["gemini"] = (
+        GEMINI_KEY,
         200,
         {
             "models": [
@@ -145,24 +160,66 @@ def test_gemini_model_list_keeps_only_generate_content_models(client, listed):
                     "supportedGenerationMethods": ["embedContent"],
                 },
                 {"name": "models/imagen-4", "supportedGenerationMethods": ["predict"]},
+                # generateContent를 광고하지만 텍스트 JSON을 내지 못하는 모델
+                {
+                    "name": "models/gemini-3.8-flash-tts",
+                    "supportedGenerationMethods": ["generateContent"],
+                },
+                {
+                    "name": "models/gemini-3-pro-image",
+                    "supportedGenerationMethods": ["generateContent"],
+                },
             ]
         },
     )
-    body = _connect(client, "AIzaSy-user-key-000000000").json()
+    body = _connect(client, GEMINI_KEY).json()
     assert body["providers"][0]["models"] == ["gemini-3.8-flash"]
     assert body["main"] == {"provider": "gemini", "model": "gemini-3.8-flash"}
 
 
-@pytest.mark.parametrize(("status", "error"), [(401, "LLM_KEY_INVALID"), (403, "LLM_KEY_INVALID")])
-def test_provider_rejecting_the_key_stores_nothing(client, listed, status, error):
-    listed["api.openai.com"] = (status, {"error": {"message": "Incorrect API key sk-proj-…efgh"}})
-    response = _connect(client, OPENAI_KEY)
-    assert response.status_code == 400 and response.json()["error_code"] == error
-    assert not LlmCredential.objects.exists() and b"efgh" not in response.content
+@pytest.mark.parametrize(
+    ("provider", "key", "status"),
+    [
+        ("openai", OPENAI_KEY, 401),
+        ("openai", OPENAI_KEY, 403),
+        ("anthropic", ANTHROPIC_KEY, 401),
+        # Gemini는 잘못된 키를 400(INVALID_ARGUMENT, API_KEY_INVALID)으로 거부한다
+        ("gemini", GEMINI_KEY, 400),
+    ],
+)
+def test_provider_rejecting_the_key_stores_nothing(client, listed, provider, key, status):
+    listed[provider] = (key, status, {"error": {"message": f"Incorrect API key …{key[-4:]}"}})
+    response = _connect(client, key)
+    assert response.status_code == 400 and response.json()["error_code"] == "LLM_KEY_INVALID"
+    assert not LlmCredential.objects.exists() and key[-4:].encode() not in response.content
+
+
+def test_reconnect_keeps_the_chosen_model_when_the_list_api_fails(client, listed):
+    listed["openai"] = (OPENAI_KEY, 200, {"data": [{"id": "gpt-4.1"}, {"id": "gpt-6-luna"}]})
+    _connect(client, OPENAI_KEY)
+    client.patch(URL, {"main": {"provider": "openai", "model": "gpt-4.1"}}, format="json")
+
+    listed["openai"] = (OPENAI_KEY, 503, {})  # 다시 연결하는 순간 목록 API가 잠깐 실패
+    body = _connect(client, OPENAI_KEY).json()
+
+    assert body["main"] == {"provider": "openai", "model": "gpt-4.1"}
+    assert body["providers"][0]["models"] == ["gpt-4.1", "gpt-6-luna"]
+
+
+def test_reconnect_resets_a_choice_that_left_the_model_list(client, listed):
+    listed["openai"] = (OPENAI_KEY, 200, {"data": [{"id": "gpt-6-sol"}, {"id": "gpt-6-luna"}]})
+    _connect(client, OPENAI_KEY)
+    client.patch(URL, {"main": {"provider": "openai", "model": "gpt-6-sol"}}, format="json")
+
+    listed["openai"] = (OPENAI_KEY, 200, {"data": [{"id": "gpt-6-luna"}]})
+    body = _connect(client, OPENAI_KEY).json()
+
+    assert body["main"] == {"provider": "openai", "model": "gpt-6-luna"}
+    assert LlmCredential.objects.exclude(main_model=None).count() == 1
 
 
 def test_provider_unreachable_falls_back_to_the_catalog(client, listed):
-    listed["api.openai.com"] = (503, {})
+    listed["openai"] = (OPENAI_KEY, 503, {})
     body = _connect(client, OPENAI_KEY).json()
     assert body["providers"][0]["models"] == ["gpt-6-luna", "gpt-6-sol", "gpt-5.4-mini"]
 
@@ -184,9 +241,20 @@ def test_connect_rejects_malformed_key_without_echoing_it(client, bad):
 
 def test_reconnecting_a_provider_replaces_its_key_only(client):
     _connect(client, GMS_KEY)
+    _connect(client, ANTHROPIC_KEY)
+    client.patch(URL, {"main": {"provider": "gms", "model": "gpt-6-luna"}}, format="json")
     _connect(client, "S16P01-new-team-key-0000new1")
-    row = LlmCredential.objects.get()
-    assert (row.provider, row.key_hint, row.main_model) == ("gms", "new1", "claude-haiku-5-5")
+    row = LlmCredential.objects.get(provider="gms")
+    assert (row.key_hint, row.main_model) == ("new1", "gpt-6-luna")  # 고른 기본 모델은 그대로
+    assert LlmCredential.objects.exclude(main_model=None).count() == 1
+    assert LlmCredential.objects.exclude(light_model=None).count() == 1
+
+
+def test_every_ok_example_has_the_settings_body_shape():
+    examples = json.loads((ROOT / "docs/contracts/api_examples.json").read_text("utf-8"))
+    names = [k for k in examples if "/api/llm-settings/" in k]
+    bodies = [e["body"] for k in names for e in examples[k]["examples"] if e["status"] == 200]
+    assert len(names) == 4 and bodies and all(set(b) == BODY_KEYS for b in bodies)
 
 
 def test_select_refuses_models_outside_connected_providers(client):
@@ -313,3 +381,47 @@ def test_subscription_cli_not_logged_in_is_refused(client, settings, monkeypatch
     response = _subscribe(client, "claude")
     assert response.status_code == 400 and response.json()["error_code"] == "LLM_KEY_INVALID"
     assert not LlmCredential.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_first_connections_leave_one_main_and_one_light(settings, monkeypatch):
+    # gunicorn 워커 둘이 동시에 첫 연결을 받아도 기본·라이트는 각각 한 연결만 맡는다(advisory lock)
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    # 실제 커밋이 일어나므로 재색인 Job 스레드가 테스트 뒤에 DB를 건드리지 않게 막는다
+    monkeypatch.setattr(llm_settings, "start_job_once", lambda *a: SimpleNamespace(id="job"))
+    # 두 요청이 "아직 기본을 맡은 연결이 없다"를 함께 보도록 경쟁 구간을 늘린다
+    fill = llm_settings._fill_missing_choices
+
+    def slow_fill():
+        time.sleep(0.3)
+        fill()
+
+    monkeypatch.setattr(llm_settings, "_fill_missing_choices", slow_fill)
+
+    settings.DEV_BYPASS_AUTH = True
+    settings.FERNET_KEY = Fernet.generate_key().decode()
+    settings.LLM_API_KEY = ""
+    barrier, results = threading.Barrier(2), []
+
+    def connect(key):
+        try:
+            barrier.wait()
+            results.append(APIClient().post(PROVIDERS, {"api_key": key}, format="json").status_code)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=connect, args=(k,)) for k in (ANTHROPIC_KEY, GMS_KEY)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert results == [200, 200]
+    assert LlmCredential.objects.count() == 2
+    assert LlmCredential.objects.exclude(main_model=None).count() == 1
+    assert LlmCredential.objects.exclude(light_model=None).count() == 1

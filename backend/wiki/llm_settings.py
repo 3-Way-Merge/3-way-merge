@@ -28,6 +28,8 @@ from wiki.models import Job, LlmCredential
 MODELS_TIMEOUT_SECONDS = 5
 # 채팅에 쓰지 않는 OpenAI 모델(음성·실시간·이미지·검색 전용 등)은 목록에서 뺀다
 _OPENAI_NON_CHAT = ("audio", "realtime", "transcribe", "tts", "image", "search")
+# Gemini도 generateContent를 광고하지만 텍스트 JSON을 내지 못하는 모델(음성·이미지·실시간 등)은 뺀다
+_GEMINI_NON_CHAT = ("tts", "image", "live", "computer-use", "embedding")
 UNSUPPORTED_KEY = (
     "지원하지 않는 키 형식입니다. SSAFY GMS(S16), OpenAI(sk-proj-), Anthropic(sk-ant-), "
     "Gemini(AIza) 키를 넣어 주세요."
@@ -93,7 +95,9 @@ def connect(api_key: str) -> dict:
     def change():
         row = LlmCredential.objects.select_for_update().filter(provider=provider).first()
         row = row or LlmCredential(provider=provider)
-        row.api_key_encrypted, row.key_hint, row.listed_models = encrypted, _hint(api_key), listed
+        row.api_key_encrypted, row.key_hint = encrypted, _hint(api_key)
+        if listed is not None:  # 목록 API가 잠깐 실패하면 전에 불러온 목록과 선택을 지킨다
+            row.listed_models = listed
         models = _models(row)
         # 다시 연결해 목록이 바뀌었으면, 더는 없는 모델의 선택을 기본값으로 되돌린다
         main, light = credentials.default_models(provider, models)
@@ -183,7 +187,11 @@ def provider_models(provider: str, api_key: str) -> list[str] | None:
         )
     except httpx.HTTPError:
         return None
-    if response.status_code in (401, 403):
+    # Gemini는 잘못된 키를 400(INVALID_ARGUMENT, API_KEY_INVALID)으로 거부한다. 목록 요청의
+    # 파라미터는 고정값이라 Gemini의 400은 키 문제로 본다
+    if response.status_code in (401, 403) or (
+        provider == Provider.GEMINI and response.status_code == 400
+    ):
         raise LlmKeyInvalid()
     if response.status_code != 200:
         return None
@@ -208,6 +216,7 @@ def _chat_model_names(provider: str, data: dict) -> list[str]:
         for m in data["models"]
         if m["name"].startswith("models/gemini-")
         and "generateContent" in m.get("supportedGenerationMethods", [])
+        and not any(x in m["name"] for x in _GEMINI_NON_CHAT)
     ]
 
 
@@ -219,8 +228,11 @@ def _change(change) -> dict:
         advisory_xact_lock("llm_credential")
         change()
     job_id = None
-    if credentials.embedding_model() != before:
-        job_id = str(start_job_once(Job.JobType.REINDEX, "all", _reindex_until_stable).id)
+    after = credentials.embedding_model()
+    if after != before:
+        # 목표 모델을 입력에 넣는다. 끝나 가는 이전 모델의 Job에 흡수되어 재색인이 빠지지 않게 한다
+        job = start_job_once(Job.JobType.REINDEX, f"all:{after}", _reindex_until_stable)
+        job_id = str(job.id)
     return current(job_id)
 
 

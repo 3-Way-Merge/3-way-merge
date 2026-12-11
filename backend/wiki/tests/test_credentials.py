@@ -259,3 +259,14 @@ def test_embedding_model_setting_keeps_the_same_key(env, server_key, embedding_m
     config = credentials.embedding_config()
     assert (config and (config.provider, config.model, config.base_url)) == expected
     assert credentials.embedding_model() == (expected[1] if expected else None)
+
+
+@pytest.mark.django_db
+def test_env_model_settings_do_not_apply_to_user_connections(env):
+    # env 모델 설정은 서버 키(개발 단계)에만 쓴다. 사용자가 고른 모델·임베딩 규칙이 이긴다
+    env.LLM_MODEL, env.LLM_LIGHT_MODEL = "claude-opus-5-5", "gpt-5.4-mini"
+    env.EMBEDDING_MODEL = "text-embedding-3-small"
+    _row("gms", main_model="claude-sonnet-5-5", light_model="claude-haiku-5-5")
+    assert credentials.chat_config().model == "claude-sonnet-5-5"
+    assert credentials.chat_config(light=True).model == "claude-haiku-5-5"
+    assert credentials.embedding_model() == "gemini-embedding-2"

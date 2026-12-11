@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
@@ -228,6 +229,8 @@ class LlmSettingsView(_LlmSettingsBase):
     def get(self, request):
         return Response(llm_settings.current())
 
+    # /api/docs/에서 본문을 넣어 시험할 수 있게 요청 형식을 알린다(FR-21: 화면 전까지 등록 경로)
+    @extend_schema(request=LlmSelectRequestSerializer)
     def patch(self, request):
         serializer = LlmSelectRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -239,6 +242,7 @@ class LlmProviderListView(_LlmSettingsBase):
 
     http_method_names = ["post", "options"]
 
+    @extend_schema(request=LlmConnectRequestSerializer)
     def post(self, request):
         serializer = LlmConnectRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
