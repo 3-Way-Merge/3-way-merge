@@ -592,7 +592,7 @@
               "title": "하이브리드 검색",
               "current_version_no": 2,
               "user_edited": false,
-              "updated_at": "2026-12-07T20:05:10Z",
+              "updated_at": "2026-12-07T18:05:10Z",
               "pending_proposal_count": 0
             },
             {
@@ -932,7 +932,7 @@
         "status": 200,
         "body": {
           "job_id": "00000010-0000-4000-8000-000000000008",
-          "finished_at": "2026-12-07T20:05:12Z",
+          "finished_at": "2026-12-07T18:05:12Z",
           "result_summary": {
             "sources_read": 2,
             "pages_updated": 1,
