@@ -241,7 +241,7 @@ Plan B 컷라인의 기준은 `docs/PLAN.md` §4다. Plan B는 팀이 적용을 
 | 10 | `news` 채널 제외 여부와 뉴스 키 변수 | DR19 | 3인(최수빈 주관) | 12/16 |
 | 11 | demo fixture 적재 뒤 ES 전체를 재색인하는 절차 | 6.4 | 김혜현·홍석진 | T16·T24 전 |
 | 12 | 동결 뒤에도 서버에서 두 DAG를 돌릴지, 시연 토픽 키워드 | 6.4 | 3인 | T22 병합일 |
-| 13 | DB 백업 주기·보관 기간, `LOCAL_MEDIA_ROOT` 포함 여부, 배치 실패 알림 수단 | DR2 | 3인(T26 공동) | T26 |
-| 14 | `api_examples.json` 예시 보정: 브리핑 `finished_at`(`2026-12-07T20:05:12Z` = KST 05:05)을 DAG 시각(KST 03:00)에 맞출지, 20번 예시에 `candidate_json.source_version_id`를 넣을지, 6번 예시의 `news` 행을 둘지. 형식 예시라 그대로 둬도 계약은 깨지지 않는다 | `docs/contracts/api_examples.json`, 5절(5.7) | 공동 | 선택 |
+| 13 | DB 백업 주기·보관 기간, `LOCAL_MEDIA_ROOT` 포함 여부 | DR2 | 3인(T26 공동) | T26 |
+| 14 | `api_examples.json` 예시 보정: 6번 예시의 `news` 행을 둘지(브리핑 `finished_at`과 `candidate_json.source_version_id`는 PR #27에서 맞춤). 형식 예시라 그대로 둬도 계약은 깨지지 않는다 | `docs/contracts/api_examples.json`, 5절(5.7) | 공동 | 선택 |
 | 15 | 기본 오류 문구 한국어 통일(`backend/config/settings.py`의 `LANGUAGE_CODE`), 챗봇(24번)의 503 적용, RAG 임계값, 청크 API `version_collected_at` 구현 등 API 명세 후보 | 5절(5.7) | 홍석진(`config/`)·각 API 담당 | 12/16 |
 | 16 | 인증키·서버 발급 담당 | 6.5 | 3인 | 6.5의 "늦어도" 날짜 |
