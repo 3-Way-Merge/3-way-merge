@@ -154,6 +154,24 @@ def test_schema_chat_with_overlong_name_twice_returns_502(settings, monkeypatch)
 
 
 @pytest.mark.django_db
+def test_schema_chat_retries_after_overlong_name_and_strips_the_next(settings, monkeypatch):
+    settings.DEV_BYPASS_AUTH = True
+    settings.USE_MOCK_LLM = False
+    call_command("loaddata", "demo", verbosity=0)
+    rules = WikiSchema.objects.get(name="개념 위키").rules_json
+    replies = iter(
+        LlmSchemaChat.model_validate({"name": name, "rules_json": rules, "reply": "x"})
+        for name in ["가" * 101, " 짧은 이름 "]
+    )
+    monkeypatch.setattr(llm, "invoke_structured", lambda messages, schema: next(replies))
+
+    response = APIClient().post("/api/schemas/chat/", {"message": "규칙"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["schema"]["name"] == "짧은 이름"
+
+
+@pytest.mark.django_db
 def test_schema_chat_retries_once_after_unparseable_llm_output(settings, monkeypatch):
     settings.DEV_BYPASS_AUTH = True
     settings.USE_MOCK_LLM = False
