@@ -8,7 +8,7 @@ import io
 import re
 from collections.abc import Callable
 
-from bs4 import BeautifulSoup, Comment, Tag
+from bs4 import BeautifulSoup, Tag
 from bs4.dammit import EncodingDetector
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -80,11 +80,16 @@ def extract_text_source(*, title: str, text: str) -> SourceIngestDraft:
 
 def _own_text(element: Tag) -> str:
     """하위 블록에 든 글을 뺀, 이 블록이 직접 가진 글. 하위 블록은 따로 추출된다."""
-    own = (
-        text
-        for text in element.find_all(string=True)
-        if not isinstance(text, Comment) and text.find_parent(_BLOCK_TAGS) is element
-    )
+    own: list[str] = []
+    stack = list(reversed(element.contents))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Tag):
+            # 하위 블록 안으로 내려가지 않아, 글마다 가장 가까운 블록 한 곳에서만 읽힌다(선형 시간)
+            if node.name not in _BLOCK_TAGS:
+                stack.extend(reversed(node.contents))
+        elif type(node) in element.interesting_string_types:  # get_text()와 같은 글 종류
+            own.append(node)
     return " ".join(" ".join(own).split())
 
 

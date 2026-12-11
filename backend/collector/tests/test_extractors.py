@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 
 import pytest
 from pypdf import PdfWriter
@@ -198,6 +199,20 @@ def test_extract_url_source_rejects_body_it_cannot_decode(content_type):
 
     with pytest.raises(InvalidSourceInputError):
         extract_url_source(url="https://example.com/ko", fetcher=_fetched(body, content_type))
+
+
+def test_extract_url_source_handles_deep_nesting_in_linear_time():
+    depth = 3000
+    html = "<html><body>" + "<blockquote>t" * depth + "</blockquote>" * depth
+
+    started = time.monotonic()
+    draft = extract_url_source(
+        url="https://example.com/deep", fetcher=_fetched(html.encode(), "text/html")
+    )
+
+    assert len(draft.chunks) == depth
+    # 하위 블록마다 서브트리를 다시 훑으면 깊이의 제곱으로 느려져 수십 초가 걸린다
+    assert time.monotonic() - started < 5
 
 
 def test_extract_pdf_source_extracts_multipage_chunks_and_hash_id():
