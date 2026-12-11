@@ -121,6 +121,19 @@ def test_duplicate_slug_after_failed_copy_is_not_saved(demo, monkeypatch):
     assert not WikiPage.objects.filter(slug=duplicate.slug).exists()
 
 
+def test_broken_second_copy_of_a_slug_does_not_drop_the_first(demo, monkeypatch):
+    output = _mock_output()
+    first, other = (p.model_dump() for p in output.pages)
+    broken = {"slug": first["slug"], "title": first["title"]}
+    # 수리 응답을 주지 않으므로 수리를 부르면 테스트가 실패한다
+    _fake_llm(monkeypatch, LlmCompileResult.model_validate({"pages": [first, broken, other]}))
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 2
+    assert summary["failed_pages"] == []
+
+
 def test_broken_llm_output_twice_fails_and_keeps_wiki(demo, monkeypatch):
     class _BrokenModel:
         def with_structured_output(self, schema, method):
