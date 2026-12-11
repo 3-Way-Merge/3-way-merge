@@ -208,11 +208,18 @@ def test_broken_ipv6_url_is_an_input_error(parse):
         parse("https://[::1")
 
 
-def test_safe_fetch_bytes_rejects_broken_redirect_location():
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://a]b/",  # httpx는 받아들이지만 urljoin(urlsplit)은 ValueError를 내는 주소
+        "javascript:alert(1)",  # httpx가 다음 요청을 만들다 InvalidURL을 내는 주소
+        "http://xn--a.com/",  # httpx가 IDNA 오류를 내는 주소
+    ],
+)
+def test_safe_fetch_bytes_rejects_broken_redirect_location(location):
     client = httpx.Client(
         transport=httpx.MockTransport(
-            # httpx는 받아들이지만 urljoin(urlsplit)은 ValueError를 내는 주소
-            lambda _req: httpx.Response(302, headers={"location": "http://a]b/"})
+            lambda _req: httpx.Response(302, headers={"location": location})
         ),
         follow_redirects=False,
     )

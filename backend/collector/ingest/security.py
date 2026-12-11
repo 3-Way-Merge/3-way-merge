@@ -151,10 +151,7 @@ def safe_fetch_bytes(
                         location = response.headers.get("location")
                         if not location:
                             raise SourceFetchError("리다이렉트 대상이 비어 있습니다.")
-                        try:
-                            next_url = urljoin(current_url, location)
-                        except ValueError as exc:  # httpx는 받아도 urlsplit이 거부하는 주소
-                            raise SourceFetchError("리다이렉트 주소가 올바르지 않습니다.") from exc
+                        next_url = urljoin(current_url, location)
                         current_url, ips = validate_outbound_url(next_url, resolver=resolver)
                         continue
 
@@ -188,6 +185,10 @@ def safe_fetch_bytes(
                 raise
             except httpx.TimeoutException as exc:
                 raise SourceFetchError("외부 원문 조회 제한 시간을 초과했습니다.") from exc
+            except (httpx.InvalidURL, ValueError) as exc:
+                # 응답의 Location을 읽을 수 없을 때: httpx가 다음 요청을 만들다 내는 InvalidURL·IDNA
+                # 오류, 또는 httpx는 받았지만 urljoin(urlsplit)이 거부하는 주소
+                raise SourceFetchError("리다이렉트 주소가 올바르지 않습니다.") from exc
             except httpx.HTTPError as exc:
                 raise SourceFetchError(
                     "외부 원문을 가져오는 중 네트워크 오류가 발생했습니다."
