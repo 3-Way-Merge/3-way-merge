@@ -65,8 +65,14 @@ def _client_options(config: ModelConfig) -> dict:
     return options
 
 
-def invoke_structured(messages: list[tuple[str, str]], schema: type[BaseModel]) -> BaseModel:
-    config = chat_config()
+def invoke_structured(
+    messages: list[tuple[str, str]], schema: type[BaseModel], *, light: bool = False
+) -> BaseModel:
+    """구조화 출력 호출. 다른 파트도 키를 따로 두지 않고 이 함수를 쓴다.
+
+    경량 호출(토픽 신규성 필터 등)은 `light=True`로 `LLM_LIGHT_MODEL`을 쓴다.
+    """
+    config = chat_config(light=light)
     if config.provider in CLI_PROVIDERS:
         return llm_cli.invoke(config.provider, config.model, messages, schema)
     model = init_chat_model(config.model, model_provider=config.provider, **_client_options(config))

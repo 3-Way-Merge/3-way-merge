@@ -27,6 +27,7 @@ def client(settings, db):
     settings.DEV_BYPASS_AUTH = True
     settings.FERNET_KEY = Fernet.generate_key().decode()
     settings.LLM_API_KEY, settings.LLM_MODEL = "", ""
+    settings.LLM_LIGHT_MODEL, settings.EMBEDDING_MODEL = "", ""
     return APIClient()
 
 
