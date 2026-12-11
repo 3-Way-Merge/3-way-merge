@@ -179,6 +179,10 @@ KOREAN_HTML = (
         # 응답 헤더의 charset이 meta보다 우선한다
         ("<meta charset='euc-kr'>", "text/html; charset=utf-8", "utf-8"),
         ("", "text/html", "utf-8"),
+        # BOM이 선언보다 우선한다(UTF-8로 바꾸며 meta를 못 고친 페이지)
+        ("<meta charset='euc-kr'>", "text/html; charset=euc-kr", "utf-8-sig"),
+        # meta의 utf-16 선언은 UTF-8로 본다(meta를 ASCII로 읽었으니 UTF-16일 수 없다)
+        ("<meta charset='utf-16'>", "text/html", "utf-8"),
     ],
 )
 def test_extract_url_source_decodes_with_declared_charset(meta, content_type, encoding):
@@ -190,11 +194,43 @@ def test_extract_url_source_decodes_with_declared_charset(meta, content_type, en
     assert draft.body_md == "한글 본문입니다. 똠방각하"
 
 
+def test_extract_url_source_reads_latin1_label_as_windows_1252():
+    body = "<p>\u201csmart\u201d caf\u00e9</p>".encode("cp1252")
+
+    draft = extract_url_source(
+        url="https://example.com/en", fetcher=_fetched(body, "text/html; charset=iso-8859-1")
+    )
+
+    assert draft.body_md == "\u201csmart\u201d caf\u00e9"
+
+
+def test_extract_url_source_ignores_bad_bytes_in_dropped_regions():
+    # 버려지는 script·meta의 잘린 바이트 때문에 본문까지 거부하지 않는다
+    body = (
+        b'<html><head><meta name="description" content="\xed\x95\x9c\xea\xb8">'
+        b"<script>var s='\xed\x95';</script></head><body><p>"
+        + "본문".encode()
+        + b"</p></body></html>"
+    )
+
+    draft = extract_url_source(
+        url="https://example.com/ko", fetcher=_fetched(body, "text/html; charset=utf-8")
+    )
+
+    assert draft.body_md == "본문"
+
+
 @pytest.mark.parametrize(
-    "content_type", ["text/html", "text/plain", "text/html; charset=no-such-charset"]
+    "content_type",
+    [
+        "text/html",
+        "text/plain",
+        "text/html; charset=no-such-charset",
+        "text/html; charset=undefined",
+    ],
 )
 def test_extract_url_source_rejects_body_it_cannot_decode(content_type):
-    # 선언 없는 cp949 본문은 UTF-8로 읽을 수 없다. 깨진 글로 저장하지 않고 거부한다
+    # 선언 없는 cp949 본문은 UTF-8로 읽을 수 없다. 깨진 글로 저장하지 않고 거부한다(500이 아님)
     body = "<p>한글 본문</p>".encode("cp949")
 
     with pytest.raises(InvalidSourceInputError):
