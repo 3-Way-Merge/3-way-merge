@@ -45,6 +45,7 @@ def captured(monkeypatch):
 @pytest.fixture
 def server_env(settings):
     settings.LLM_API_KEY, settings.LLM_MODEL = "sk-ant-server-key", "claude-sonnet-5-5"
+    settings.LLM_LIGHT_MODEL, settings.EMBEDDING_MODEL = "", ""
     settings.FERNET_KEY = Fernet.generate_key().decode()
     return settings
 
@@ -83,6 +84,15 @@ def test_registered_key_is_not_mixed_with_server_gateway(server_env, captured):
     call = captured[0]
     assert (call["base_url"], call["api_key"]) == ("https://api.anthropic.com", USER_KEY)
     assert "http_client" not in call
+
+
+@pytest.mark.django_db
+def test_light_call_uses_the_same_key_with_the_light_model(server_env, captured):
+    server_env.LLM_API_KEY, server_env.LLM_LIGHT_MODEL = "S16-server-key", "gpt-5.4-mini"
+    llm.invoke_structured([("human", "x")], Answer, light=True)
+    call = captured[0]
+    assert (call["model"], call["api_key"]) == ("gpt-5.4-mini", "S16-server-key")
+    assert call["base_url"] == "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
 
 
 @pytest.mark.django_db

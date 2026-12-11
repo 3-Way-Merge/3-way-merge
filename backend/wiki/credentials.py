@@ -42,12 +42,32 @@ CHAT_MODELS = {
     Provider.GEMINI: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
     Provider.GMS: ["claude-haiku-5-5", "claude-sonnet-5-5", "gpt-6-luna", "gemini-3.8-flash"],
 }
-# 등록 키로 만들 수 있는 임베딩 (LangChain 공급자, 모델).
+# 경량 호출(토픽 신규성 필터 등) 기본 모델. env `LLM_LIGHT_MODEL`로 바꿀 수 있다
+LIGHT_MODELS = {
+    Provider.OPENAI: "gpt-6-luna",
+    Provider.ANTHROPIC: "claude-haiku-5-5",
+    Provider.GEMINI: "gemini-3.5-flash-lite",
+    Provider.GMS: "claude-haiku-5-5",
+}
+# 키로 만들 수 있는 임베딩의 기본 모델. env `EMBEDDING_MODEL`로 바꿀 수 있다.
 # 여기에 없는 공급자는 키워드 검색으로 간다(ADR 0001 A′)
 EMBEDDINGS = {
-    Provider.OPENAI: ("openai", "text-embedding-3-small"),
-    Provider.GEMINI: ("google_genai", "gemini-embedding-2"),
-    Provider.GMS: ("google_genai", "gemini-embedding-2"),
+    Provider.OPENAI: "text-embedding-3-small",
+    Provider.GEMINI: "gemini-embedding-2",
+    Provider.GMS: "gemini-embedding-2",
+}
+# env로 모델 이름만 바꿀 때, 그 키로 부를 수 있는 계열인지 본다(GMS 키 하나로 세 공급자를 쓴다).
+# 맞지 않으면 무시하고 기본 모델을 쓴다
+_CHAT_FAMILIES = {
+    Provider.OPENAI: ("gpt-",),
+    Provider.ANTHROPIC: ("claude-",),
+    Provider.GEMINI: ("gemini-",),
+    Provider.GMS: ("claude-", "gpt-", "gemini-"),
+}
+_EMBEDDING_FAMILIES = {
+    Provider.OPENAI: ("text-embedding-",),
+    Provider.GEMINI: ("gemini-embedding-",),
+    Provider.GMS: ("text-embedding-", "gemini-embedding-"),
 }
 _LANGCHAIN = {
     Provider.OPENAI: "openai",
@@ -125,65 +145,87 @@ def credential() -> LlmCredential | None:
 
 
 def server_key() -> tuple[str, str, str] | None:
-    """서버 기본 키(env `LLM_API_KEY` 하나)를 (공급자, 키, 모델)로. 접두사를 모르는 키면 None.
+    """서버 기본 키(env `LLM_API_KEY` 하나)를 (공급자, 키, 메인 모델)로.
 
-    등록 키와 같은 규칙이다. `LLM_MODEL`이 그 공급자의 목록에 없으면 목록의 기본 모델을 쓴다.
+    접두사를 모르는 키면 None이다.
     """
     provider = detect_provider(settings.LLM_API_KEY)
     if provider is None:
         return None
-    models = CHAT_MODELS[provider]
-    model = settings.LLM_MODEL if settings.LLM_MODEL in models else models[0]
-    return provider, settings.LLM_API_KEY, model
+    return provider, settings.LLM_API_KEY, _main_model(provider, None)
 
 
-def chat_config() -> ModelConfig:
-    row = credential()
-    if row is not None:
-        return _chat(row.provider, _decrypt(row), row.chat_model)
-    server = server_key()
-    if server is None:  # 등록 키도 서버 키도 없다
+def chat_config(light: bool = False) -> ModelConfig:
+    """메인 호출(컴파일·Dreaming·RAG 답변) 또는 경량 호출(`light=True`)의 연결 정보.
+
+    다른 파트도 키를 따로 두지 않고 이 함수(보통 `wiki.llm.invoke_structured`)로 같은 키를 쓴다.
+    """
+    provider, row = _source()
+    if provider is None:  # 등록 키도 서버 키도 없다
         raise LlmKeyInvalid()
-    return _chat(*server)
+    if light:
+        model = _pick(settings.LLM_LIGHT_MODEL, _CHAT_FAMILIES[provider], LIGHT_MODELS[provider])
+    else:
+        model = _main_model(provider, row)
+    return _chat(provider, _api_key(row), model)
 
 
 def chat_identity() -> tuple[str, str]:
-    """Job 중복 판단용 (공급자, 모델). 키·주소는 넣지 않는다(SPEC §5 input_hash 규칙)."""
-    row = credential()
-    if row is not None:
-        return row.provider, row.chat_model
-    server = server_key()
-    return (server[0], server[2]) if server else ("", "")
+    """Job 중복 판단용 (공급자, 메인 모델). 키·주소는 넣지 않는다(SPEC §5 input_hash 규칙)."""
+    provider, row = _source()
+    return (provider, _main_model(provider, row)) if provider else ("", "")
 
 
 def embedding_config() -> ModelConfig | None:
     """None이면 임베딩 없이 키워드 검색으로 간다.
 
-    쓰고 있는 키(등록 키, 없으면 서버 키)의 공급자에 임베딩 모델이 없으면 None이다.
+    쓰고 있는 키(등록 키, 없으면 서버 키)의 공급자로 임베딩을 만들 수 없으면 None이다.
     등록 키로 임베딩을 만들 수 없을 때 서버 키로 넘어가지 않는다.
     자기 키를 등록한 사용자의 노트를 서버 공급자로 보내지 않기 위해서다.
     """
-    row = credential()
-    if row is not None:
-        provider = row.provider
-    else:
-        server = server_key()
-        provider = server[0] if server else None
-    if provider not in EMBEDDINGS:
+    model = embedding_model()
+    if model is None:
         return None
-    api_key = _decrypt(row) if row is not None else settings.LLM_API_KEY
-    langchain_provider, model = EMBEDDINGS[provider]
+    provider, row = _source()
+    langchain_provider = "openai" if model.startswith("text-embedding-") else "google_genai"
     urls = GMS_URLS if provider == Provider.GMS else OFFICIAL_URLS
     return ModelConfig(
-        langchain_provider, model, api_key, urls[langchain_provider], settings.EMBEDDING_DIM
+        langchain_provider,
+        model,
+        _api_key(row),
+        urls[langchain_provider],
+        settings.EMBEDDING_DIM,
     )
 
 
 def embedding_model() -> str | None:
     """지금 색인에 쓰는 임베딩 모델 이름. 바뀌면 전체 재색인한다. 키를 복호화하지 않는다."""
+    provider, _ = _source()
+    if provider not in EMBEDDINGS:
+        return None
+    return _pick(settings.EMBEDDING_MODEL, _EMBEDDING_FAMILIES[provider], EMBEDDINGS[provider])
+
+
+def _source() -> tuple[str | None, LlmCredential | None]:
+    """(쓰고 있는 키의 공급자, 등록 행). 등록 행이 없으면 서버 키. 쓸 키가 없으면 공급자가 None."""
     row = credential()
-    provider = row.provider if row is not None else detect_provider(settings.LLM_API_KEY)
-    return EMBEDDINGS[provider][1] if provider in EMBEDDINGS else None
+    if row is not None:
+        return row.provider, row
+    return detect_provider(settings.LLM_API_KEY), None
+
+
+def _api_key(row: LlmCredential | None) -> str:
+    return _decrypt(row) if row is not None else settings.LLM_API_KEY
+
+
+def _main_model(provider: str, row: LlmCredential | None) -> str:
+    if row is not None:
+        return row.chat_model
+    return _pick(settings.LLM_MODEL, _CHAT_FAMILIES[provider], CHAT_MODELS[provider][0])
+
+
+def _pick(wanted: str, families: tuple[str, ...], default: str) -> str:
+    return wanted if wanted and wanted.startswith(families) else default
 
 
 def _chat(provider: str, api_key: str, model: str) -> ModelConfig:
