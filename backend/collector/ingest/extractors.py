@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import codecs
+import email.message
 import io
 import re
 from collections.abc import Callable
 
 from bs4 import BeautifulSoup, Comment, Tag
+from bs4.dammit import EncodingDetector
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -83,6 +86,24 @@ def _own_text(element: Tag) -> str:
         if not isinstance(text, Comment) and text.find_parent(_BLOCK_TAGS) is element
     )
     return " ".join(" ".join(own).split())
+
+
+def _decode_body(resource: FetchedResource, *, is_html: bool) -> str:
+    """응답 헤더, (HTML이면) meta 순으로 선언된 charset으로 읽고, 선언이 없으면 UTF-8로 읽는다.
+
+    깨진 글이 불변 원문으로 남지 않도록 디코딩 실패는 대체 문자로 덮지 않고 수집을 거부한다.
+    """
+    header = email.message.Message()
+    header["content-type"] = resource.content_type
+    charset = header.get_content_charset()
+    if not charset and is_html:
+        charset = EncodingDetector.find_declared_encoding(resource.content, is_html=True)
+    try:
+        codec = codecs.lookup(charset or "utf-8-sig").name
+        # 브라우저처럼 euc-kr 선언은 상위 집합인 cp949로 읽는다(WHATWG Encoding 표준)
+        return resource.content.decode("cp949" if codec == "euc_kr" else codec)
+    except (LookupError, UnicodeDecodeError) as exc:
+        raise InvalidSourceInputError("원문의 문자 인코딩을 해석할 수 없습니다.") from exc
 
 
 def _extract_html_title_and_blocks(html_text: str) -> tuple[str | None, list[str]]:
@@ -170,7 +191,7 @@ def extract_url_source(
             original_url=normalized_url,
         )
 
-    decoded = resource.content.decode("utf-8", errors="replace")
+    decoded = _decode_body(resource, is_html=mime != "text/plain")
     if mime == "text/plain":
         normalized_body = normalize_newlines(decoded)
         extracted_title = (title or "").strip() or normalized_url

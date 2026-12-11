@@ -158,6 +158,48 @@ def test_extract_url_source_keeps_parent_text_of_nested_list():
     ]
 
 
+KOREAN_HTML = (
+    "<html><head>{meta}<title>한글 제목</title></head>"
+    "<body><p>한글 본문입니다. 똠방각하</p></body></html>"
+)
+
+
+@pytest.mark.parametrize(
+    ("meta", "content_type", "encoding"),
+    [
+        # "똠"은 cp949에만 있는 글자라 euc-kr 선언을 cp949로 읽어야 한다
+        ("<meta charset='euc-kr'>", "text/html", "cp949"),
+        (
+            '<meta http-equiv="Content-Type" content="text/html; charset=EUC-KR">',
+            "text/html",
+            "cp949",
+        ),
+        ("", "text/html; charset=euc-kr", "cp949"),
+        # 응답 헤더의 charset이 meta보다 우선한다
+        ("<meta charset='euc-kr'>", "text/html; charset=utf-8", "utf-8"),
+        ("", "text/html", "utf-8"),
+    ],
+)
+def test_extract_url_source_decodes_with_declared_charset(meta, content_type, encoding):
+    body = KOREAN_HTML.format(meta=meta).encode(encoding)
+
+    draft = extract_url_source(url="https://example.com/ko", fetcher=_fetched(body, content_type))
+
+    assert draft.title == "한글 제목"
+    assert draft.body_md == "한글 본문입니다. 똠방각하"
+
+
+@pytest.mark.parametrize(
+    "content_type", ["text/html", "text/plain", "text/html; charset=no-such-charset"]
+)
+def test_extract_url_source_rejects_body_it_cannot_decode(content_type):
+    # 선언 없는 cp949 본문은 UTF-8로 읽을 수 없다. 깨진 글로 저장하지 않고 거부한다
+    body = "<p>한글 본문</p>".encode("cp949")
+
+    with pytest.raises(InvalidSourceInputError):
+        extract_url_source(url="https://example.com/ko", fetcher=_fetched(body, content_type))
+
+
 def test_extract_pdf_source_extracts_multipage_chunks_and_hash_id():
     pdf_bytes = _build_minimal_pdf_bytes(["First page RAG notes", "Second page RRF fusion"])
     draft = extract_pdf_source(title="RAG Paper", pdf_bytes=pdf_bytes)
