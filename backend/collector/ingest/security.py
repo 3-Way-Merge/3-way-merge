@@ -7,11 +7,12 @@ import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 import httpx
 
 from collector.exceptions import InvalidSourceInputError, SourceFetchError
+from collector.ingest.normalization import split_url
 
 MAX_REDIRECTS = 3
 DEFAULT_USER_AGENT = "LLM-Wiki-Collector/1.0"
@@ -64,7 +65,7 @@ def validate_outbound_url(
     resolver: AddressResolver | None = None,
 ) -> str:
     """외부 요청 전 scheme, userinfo, DNS 해석 IPv4/IPv6 전체의 SSRF 안전성을 검증한다."""
-    parsed = urlsplit(raw_url.strip())
+    parsed = split_url(raw_url.strip())
     scheme = parsed.scheme.lower()
     if scheme not in ("http", "https"):
         raise InvalidSourceInputError("http 또는 https URL만 요청할 수 있습니다.")

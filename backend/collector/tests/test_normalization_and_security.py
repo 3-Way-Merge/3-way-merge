@@ -167,3 +167,29 @@ def test_safe_fetch_bytes_raises_fetch_error_on_upstream_500():
             )
     finally:
         client.close()
+
+
+@pytest.mark.parametrize("parse", [normalize_url, parse_notion_page_id, validate_outbound_url])
+def test_broken_ipv6_url_is_an_input_error(parse):
+    with pytest.raises(InvalidSourceInputError):
+        parse("https://[::1")
+
+
+def test_safe_fetch_bytes_rejects_broken_redirect_location():
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(302, headers={"location": "http://[::1"})
+        ),
+        follow_redirects=False,
+    )
+    try:
+        with pytest.raises(SourceFetchError):
+            safe_fetch_bytes(
+                "https://public.example.com/start",
+                max_bytes=1024,
+                deadline_seconds=5.0,
+                client=client,
+                resolver=lambda _h, _p: ["93.184.216.34"],
+            )
+    finally:
+        client.close()
