@@ -12,12 +12,14 @@ from wiki.views import (
     CompileView,
     DreamingRunView,
     JobDetailView,
+    LlmSettingsView,
     WikiPageDetailView,
     WikiPageListView,
 )
 
 urlpatterns = [
     path("jobs/<uuid:job_id>/", JobDetailView.as_view(), name="job-detail"),
+    path("llm-settings/", LlmSettingsView.as_view(), name="llm-settings"),
     path("schemas/", WikiSchemaListView.as_view(), name="schema-list"),
     path("schemas/chat/", SchemaChatView.as_view(), name="schema-chat"),
     path("wiki/compile/", CompileView.as_view(), name="wiki-compile"),

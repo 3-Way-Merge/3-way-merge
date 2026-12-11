@@ -28,3 +28,11 @@ class ProposalNotPending(ApiError):
     status_code = 409
     default_code = "proposal_not_pending"
     default_detail = "이미 처리된 제안입니다."
+
+
+class LlmKeyInvalid(ApiError):
+    """등록한 키·모델·프록시 주소를 공급자가 받지 않거나 복호화할 수 없음 (docs/SPEC.md §5)."""
+
+    status_code = 400
+    default_code = "llm_key_invalid"
+    default_detail = "LLM 연결 정보(키·모델·주소)가 올바르지 않습니다. 설정에서 다시 등록하세요."

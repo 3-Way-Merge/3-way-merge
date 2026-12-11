@@ -234,5 +234,5 @@ def test_record_llm_saves_only_verified_output(seeded, recordings, settings, mon
 
 
 def test_record_llm_refuses_mock_mode(db):
-    with pytest.raises(CommandError, match="LLM_API_KEY"):
+    with pytest.raises(CommandError, match="LLM 키"):
         call_command("record_llm", "compile", "--name", "x")

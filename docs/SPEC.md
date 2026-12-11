@@ -6,7 +6,7 @@
 
 ---
 
-## 1. 기능 요구사항 (`FR-01` ~ `FR-20`)
+## 1. 기능 요구사항 (`FR-01` ~ `FR-21`)
 
 | ID | 단계 | 우선순위 | 명칭 | 핵심 요구사항 & 해결방안 | 검수 기준 |
 | --- | --- | --- | --- | --- | --- |
@@ -30,10 +30,11 @@
 | **FR-18** | MVP 2 | P0 | 하이브리드 검색 모듈 | Nori + kNN 결합 공용 함수 `search_wiki(query, top_k, mode)` (연동 전 DB `icontains` Mock 사용) | Dreaming과 RAG 챗봇이 동일 `search_wiki`로 상위 섹션 조회 |
 | **FR-19** | MVP 2 | P0 | 출처 기반 RAG 챗봇 | 우측 패널 질문 답변 + 유사도 임계값 미만 보류 안내 + 위키 섹션/원문 출처 JSON 반환 | 출처 클릭 시 위키 섹션 이동 및 근거 부족 질문 보류 확인 |
 | **FR-20** | MVP 3 | P0 | 검색 평가 및 HTTPS 실서버 배포 | 10문항 키워드·벡터·하이브리드 Hit@3/지연 비교 + 8GB HTTPS 배포·메모리 제한·DB 백업 | 실서버 HTTPS 전체 시연 통과 및 10문항 비교표 실측 기록 |
+| **FR-21** | MVP 2 | P1 | LLM 키 직접 등록(BYOK)·모델 선택 | 사용자가 API 키 하나를 등록하면 공급자(OpenAI·Anthropic·Gemini·SSAFY GMS)를 인식하고, 그 키로 임베딩까지 되면 임베딩에도 씀(안 되면 키워드 검색). 공급자별 목록에서 채팅 모델 선택, 키는 Fernet 암호문으로만 저장 (§5, §7.2, ADR 0002) | 키 등록 → 모델 선택 → 컴파일이 그 키·모델로 실행. 키 원문은 응답·로그·Job·DB 평문 어디에도 없음. 설정 화면이 생기기 전까지 등록 경로는 `/api/docs/` |
 
 ---
 
-## 2. 기능 구현 매핑 (`F01` ~ `F17`)
+## 2. 기능 구현 매핑 (`F01` ~ `F18`)
 
 | ID | 기능명 | 담당 | 예정 경로 | 요구사항 | WBS |
 | --- | --- | --- | --- | --- | --- |
@@ -54,10 +55,11 @@
 | **F15** | 토픽·타임라인 UI & 검색 평가 | 김혜현 | `frontend/src/views/Timeline.vue` | FR-04, FR-16, FR-20 | T24 |
 | **F16** | 8GB 서버 HTTPS 배포·운영 | 공동 | `infra/docker-compose.prod.yml` | FR-20 | T20, T26 |
 | **F17** | 선택 확장·Plan B 폴백 *(보류)* | 공동 | `backend/search_rag/pgvector.py` 등 | O01~O05 | O01~O05 |
+| **F18** | LLM 키 등록(BYOK)·모델 선택 | 홍석진(백엔드)·김혜현(설정 화면) | `backend/wiki/credentials.py`, `backend/wiki/llm_settings.py` | FR-21 | O06 |
 
 ---
 
-## 3. 핵심 단위테스트 체크포인트 (16건)
+## 3. 핵심 단위테스트 체크포인트 (17건)
 
 각 기능 담당자는 구현할 때 아래 실패 동작(Fail)이 절대 일어나지 않도록 `tests/`에 단위테스트를 작성합니다.
 
@@ -77,6 +79,7 @@
 14. **F11 하이브리드 검색(`search_wiki`)**: `keyword` / `vector` / `hybrid` 모드별 상위 섹션 및 `citations` 메타데이터 반환
 15. **F12 RAG 답변 인용 검증·근거 부족**: 근거 있는 질문은 유효 위키·원문 출처 반환, 없는 질문은 근거 부족 보류 안내
 16. **F13 스니펫 팝오버·출처 이동 UI**: `[1]` 클릭 시 원문 2~3줄·원본 링크 표시, 챗봇 출처 클릭 시 섹션 스크롤
+17. **F18 등록 키 보호**: 키 원문이 응답·로그·Job·`repr`·DB 평문에 나오지 않음, 등록 키와 서버 env를 필드 단위로 섞지 않음(사용자 키를 서버 게이트웨이 주소로 보내지 않음), 형식으로 알 수 없는 키를 추측해 엉뚱한 공급자로 보내지 않음
 
 ---
 
@@ -107,7 +110,7 @@
    └── search_rag/ (김혜현): ES 섹션 색인, 하이브리드 검색, RAG 챗봇 API
         │                              │
         ▼                              ▼
-[PostgreSQL (12개 테이블)]     [Elasticsearch 단일 노드]
+[PostgreSQL (13개 테이블)]     [Elasticsearch 단일 노드]
    (단일 진실 공급원 SoT)        (JVM 1~2GB, Nori + dense_vector)
         ▲
         │  내부 HTTP 호출 (POST /api/internal/..., X-Internal-Token)
@@ -117,20 +120,31 @@
 ### 외부 연동 및 파싱 범위
 - **Notion 연동**: Internal Integration Token(`ntn_...`) 방식. 제목·문단·리스트·코드블록·토글·이미지만 정식 Markdown 변환, 특수 블록(표·콜아웃·동기화 블록)은 평문 폴백. 만료 이미지 URL은 로컬 스토리지(`LOCAL_MEDIA_ROOT`)에 다운로드 후 영구 경로로 치환.
 - **모델 설정** (`.env.example`에 고정, 코드에 모델명을 하드코딩하지 않음):
-  - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종 (기본 `claude-sonnet-5-5`)
-  - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종 (기본 `claude-haiku-5-5`)
-  - LLM 공급자·키: `LLM_PROVIDER`(LangChain `init_chat_model`의 `model_provider`, 기본 `anthropic`)와 `LLM_API_KEY`. **LLM 키는 LLM 호출에만 씁니다.**
+  - **등록 키(BYOK, FR-21)가 env보다 우선합니다.** 등록 키(`llm_credential`, `docs/DB_SPEC.md` §13)가 있으면 채팅·임베딩의 키·주소·헤더·모델을 모두 그 행에서 만들고, 없을 때만 아래 env를 씁니다. 두 출처를 필드 단위로 섞지 않습니다(사용자 키를 서버 GMS 주소로 보내거나 서버 키를 사용자 요청에 싣지 않음). 해석은 `backend/wiki/credentials.py` 한 곳에서 합니다.
+    - 모델명을 코드에 두지 않는다는 규칙의 예외는 사용자가 고르는 BYOK 카탈로그(`credentials.CHAT_MODELS`·`EMBEDDINGS`) 하나입니다. 이름은 GMS 가이드(2026-12-11) 목록에 있는 것만 넣었고, 첫째가 기본입니다.
+      - `openai`: `gpt-6-luna`·`gpt-6-sol`·`gpt-5.4-mini`, 임베딩 `text-embedding-3-small`(`dimensions=768`)
+      - `anthropic`: `claude-haiku-5-5`·`claude-sonnet-5-5`·`claude-opus-5-5`, 임베딩 없음(키워드 검색)
+      - `gemini`: `gemini-3.8-flash`·`gemini-3.5-flash-lite`, 임베딩 `gemini-embedding-2`(`output_dimensionality=768`)
+      - `gms`: `claude-haiku-5-5`·`claude-sonnet-5-5`·`gpt-6-luna`·`gemini-3.8-flash`, 임베딩 `gemini-embedding-2`. 모델 계열(`claude-`·`gpt-`·`gemini-`)로 GMS의 Anthropic·OpenAI·Gemini 경로를 고릅니다. GMS를 거친 OpenAI·Gemini 채팅 경로는 실제 호출 전이라 [미확인]입니다.
+    - **공급자 인식**: 형식이 확실한 접두사만 자동으로 인식합니다(`sk-ant-` → anthropic, `AIza` → gemini, `sk-proj-`·`sk-svcacct-` → openai). 그 밖의 키는 GMS 키와 예전 형식 `sk-`를 포함해 `provider`를 함께 받습니다. 고른 공급자가 접두사와 어긋나면 `400`입니다. 추측해서 키를 엉뚱한 호스트로 보내지 않기 위해서입니다. 키는 네트워크로 검증하지 않습니다.
+    - 주소는 늘 명시합니다(공식 주소 또는 GMS 경로). 비우면 SDK가 `OPENAI_BASE_URL`·`ANTHROPIC_BASE_URL` 같은 env를 읽어 키가 다른 곳으로 갈 수 있습니다.
+    - **실행 중 오류**: 공급자가 키·권한·모델을 거부하면(401·403·404) `400 LLM_KEY_INVALID`로 바꿉니다(Job이면 실패 사유). 등록 키를 복호화하지 못하면(예: `FERNET_KEY` 교체) 서버 키로 넘어가지 않고 같은 오류를 내며, 사용자는 키를 다시 등록합니다. `FERNET_KEY`가 없거나 형식이 틀리면 등록이 `500`입니다. 연결 실패·요청 한도·5xx는 그대로 `503`입니다.
+    - **구조화 출력**: 기본은 공급자 네이티브 구조화 출력(`method="json_schema"`)입니다. 모델 프로필이 구조화 출력을 지원하지 않는다고 하면(설치된 langchain-anthropic에서는 `claude-haiku-5-5`) 도구 호출(`function_calling`)로 받습니다. Haiku 5.5가 이 경로로 통과하는지는 첫 실제 호출로 확인합니다 [미확인].
+    - 서버에서 LangSmith 추적(`LANGSMITH_TRACING` 등)을 켜지 않습니다. 모델 객체와 프롬프트(개인 필기)가 외부 서비스로 올라갑니다.
+  - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종 (기본 `claude-sonnet-5-5`). 등록 키가 없을 때만 씁니다.
+  - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종 (기본 `claude-haiku-5-5`). 등록 키가 있으면 경량 호출도 등록한 `chat_model`을 씁니다(T22).
+  - LLM 공급자·키(서버 기본값): `LLM_PROVIDER`(LangChain `init_chat_model`의 `model_provider`, 기본 `anthropic`)와 `LLM_API_KEY`. **서버 LLM 키는 LLM 호출에만 씁니다.**
   - 게이트웨이 주소: `LLM_BASE_URL`·`EMBEDDING_BASE_URL`. 비우면 공급자 기본 주소이고, 사내 게이트웨이를 거칠 때만 채웁니다(`base_url`로 전달).
-    - **SSAFY GMS**: 키 하나로 OpenAI·Anthropic·Gemini를 함께 쓸 수 있습니다. GMS 키를 `LLM_API_KEY`와 `EMBEDDING_API_KEY`에 넣고, 공급자에 맞는 주소를 넣습니다. anthropic은 `https://gms.ssafy.io/gmsapi/api.anthropic.com`, openai는 `https://gms.ssafy.io/gmsapi/api.openai.com/v1`, google_genai는 `https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com`입니다(GMS 가이드 https://gms.ssafy.io/web/guide, 2026-12-11 확인).
-    - GMS는 Anthropic 경로에서 키를 `x-api-key` 헤더로만 읽는데, anthropic SDK 2.x는 `Authorization: Bearer`로 보냅니다. 그래서 `LLM_BASE_URL`이 있고 공급자가 anthropic이면 같은 키를 `x-api-key` 기본 헤더에도 싣습니다(`backend/wiki/llm.py`). 임베딩 클라이언트도 Anthropic 경로를 쓰게 되면 같은 처리가 필요합니다.
+    - **SSAFY GMS**: 키 하나로 OpenAI·Anthropic·Gemini를 함께 쓸 수 있습니다. 서버 기본값으로 쓸 때는 GMS 키를 `LLM_API_KEY`와 `EMBEDDING_API_KEY`에 넣고, 공급자에 맞는 주소를 넣습니다. 사용자가 GMS 키를 등록하면 주소는 코드가 모델 계열로 고릅니다. anthropic은 `https://gms.ssafy.io/gmsapi/api.anthropic.com`, openai는 `https://gms.ssafy.io/gmsapi/api.openai.com/v1`, google_genai는 `https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com`입니다(GMS 가이드 https://gms.ssafy.io/web/guide, 2026-12-11 확인).
+    - GMS는 Anthropic 경로에서 키를 `x-api-key` 헤더로만 읽는데, anthropic SDK 2.x는 `Authorization: Bearer`로 보냅니다. 그래서 anthropic 공급자를 공식 주소가 아닌 곳으로 보낼 때는 같은 키를 `x-api-key` 헤더에도 싣습니다(`backend/wiki/llm.py`). 이 헤더는 `default_headers`가 아니라 http 클라이언트(`anthropic.DefaultHttpxClient`)의 기본 헤더로 넣습니다. `default_headers`는 `repr`과 LangChain 직렬화에 평문으로 남기 때문입니다. 임베딩 클라이언트도 Anthropic 경로를 쓰게 되면 같은 처리가 필요합니다.
     - GMS는 팀당 크레딧 예산(가이드 기준 30,000, 12/11~12/24)에서 "사용 토큰 수 × 모델별 비용"만큼 차감합니다. 예를 들어 `claude-sonnet-5-5`는 입력·출력 토큰당 0.02·0.1, `claude-haiku-5-5`는 0.001·0.005, `gemini-embedding-2`는 입력 0.002입니다. 단위 해석은 [미확인]이므로 첫 실제 호출 뒤 `GET https://gms.ssafy.io/gmsapi/key-info`의 `usedCredit`으로 확인합니다.
     - 가이드에는 호출 메타데이터(상태·모델·크레딧·시간) 조회만 있고, 프롬프트·응답 내용의 보관 정책은 나와 있지 않습니다. 개인 Notion 필기를 보내기 전에 운영 담당자에게 확인합니다.
   - 임베딩: `EMBEDDING_PROVIDER`(LangChain `init_embeddings`의 공급자 이름, 기본 `google_genai`), `EMBEDDING_API_KEY`(임베딩 전용 키, 로컬 임베딩이면 비움), `EMBEDDING_MODEL`(기본 `gemini-embedding-2`), 벡터 차원수 `EMBEDDING_DIM`(기본 `768`). 차원수는 ES 매핑과 일치해야 하므로 모델이나 차원을 바꾸면 인덱스를 다시 만들고 전체를 재색인합니다.
     - `gemini-embedding-2`: 기본 3072차원이고 `output_dimensionality`로 128~3072 중 고릅니다(768·1536 권장, 줄인 벡터도 정규화되어 나옴). 입력 한도는 8,192토큰입니다. `task_type`을 받지 않으므로 질의는 `task: search result | query: {질문}`, 문서(위키 섹션)는 `title: {소제목} | text: {본문}` 형식으로 텍스트에 넣고, 색인과 질의에 같은 형식을 씁니다(Google AI Studio 문서 기준). LangChain `GoogleGenerativeAIEmbeddings.embed_documents`는 기본으로 `task_type=RETRIEVAL_DOCUMENT`를 보내므로, 실제 키로 이 조합이 오류 없이 동작하는지 먼저 확인합니다 [미확인]. 문제가 되면 `google-genai` SDK의 `client.models.embed_content`를 직접 씁니다.
     - 무료 등급은 입력이 Google 제품 개선에 쓰입니다. 개인 필기를 보내지 않으려면 결제를 연결한 유료 등급을 씁니다(입력 100만 토큰당 $0.20).
     - 로컬 임베딩으로 바꿀 때(Plan B)는 `EMBEDDING_PROVIDER=ollama`(또는 `huggingface`), `EMBEDDING_MODEL`·`EMBEDDING_DIM`을 그 모델에 맞추고 `EMBEDDING_API_KEY`는 비웁니다. 호출부(`search_wiki`·`reindex_wiki_page`)는 바뀌지 않습니다.
-    - 키는 `EMBEDDING_API_KEY`를 임베딩 클라이언트 생성자에 직접 넘기고, `EMBEDDING_BASE_URL`이 있으면 `base_url`도 넘깁니다(환경의 `GOOGLE_API_KEY`를 몰래 쓰지 않게). GMS 가이드는 임베딩 차원 지정(`output_dimensionality`·`dimensions`)이 그대로 전달되는지 적지 않았으므로, 첫 호출에서 벡터 길이가 `EMBEDDING_DIM`과 같은지 확인합니다 [미확인].
-    - **임베딩을 만들 수 없을 때**(API 공급자인데 `EMBEDDING_API_KEY`가 비었거나 호출이 실패할 때) `search_rag`는 예외를 올리지 않고 키워드 검색으로 내려갑니다. `reindex_wiki_page`는 `embedding` 없이 텍스트 필드만 색인하고, `search_wiki(mode="hybrid")`는 `keyword` 결과를 돌려주며 경고 로그를 남깁니다. `mode="vector"`만 오류를 냅니다(평가용 모드라 조용히 바꾸지 않음). 이 폴백은 장애 대응이지 기본 구성이 아니므로, 10문항 평가(§4) 전에 `embedding`이 있는 섹션 수가 전체 섹션 수와 같은지 확인합니다.
+    - 임베딩 클라이언트는 `wiki.credentials.embedding_config()`가 돌려준 `ModelConfig`의 `embedding_kwargs()`를 `init_embeddings(**kwargs)`에 그대로 넘겨 만듭니다. 키·주소와 공급자별 차원 인자(openai `dimensions`, google_genai `output_dimensionality`)가 맞춰져 있습니다. google_genai에 `dimensions`를 주면 오류 없이 버려져 3072차원이 나옵니다. 키는 늘 직접 넘기므로 환경의 `GOOGLE_API_KEY`를 몰래 쓰지 않습니다. GMS 가이드는 임베딩 차원 지정(`output_dimensionality`·`dimensions`)이 그대로 전달되는지 적지 않았으므로, 첫 호출에서 벡터 길이가 `EMBEDDING_DIM`과 같은지 확인합니다 [미확인].
+    - **임베딩을 만들 수 없을 때**(`embedding_config()`가 `None`이거나 호출이 실패할 때) `search_rag`는 예외를 올리지 않고 키워드 검색으로 내려갑니다. `reindex_wiki_page`는 `embedding` 없이 텍스트 필드만 색인하고, `search_wiki(mode="hybrid")`는 `keyword` 결과를 돌려주며 경고 로그를 남깁니다. `mode="vector"`만 오류를 냅니다(평가용 모드라 조용히 바꾸지 않음). `embedding_config()`는 등록 키의 공급자에 임베딩 모델이 없을 때(Anthropic)와, 등록 키가 없는데 API 공급자의 `EMBEDDING_API_KEY`가 비었을 때 `None`입니다. 등록 키로 임베딩을 못 만들 때 서버 임베딩 키로 넘어가지 않습니다. 자기 키를 등록한 사용자의 노트를 서버 공급자로 보내지 않기 위해서입니다. 그래서 Anthropic 키를 등록한 구성에서는 키워드 검색이 장애 대응이 아니라 정상 구성입니다. 10문항 평가(§4)는 임베딩이 되는 구성(GMS·Gemini·OpenAI 키)을 고정한 채 돌리고, 평가 전에 `embedding`이 있는 섹션 수가 전체 섹션 수와 같은지 확인합니다. 임베딩 모델이 바뀌면(키 등록·해제) 백엔드가 `reindex` Job으로 전체를 다시 색인합니다.
 - **배치 실패 알림**: DAG task가 재시도까지 실패하면 `on_failure_callback`이 `ALERT_WEBHOOK_URL`(Slack·Discord incoming webhook)로 DAG·task 이름, 실행 ID, 예외 요약을 보냅니다. URL이 비어 있으면 보내지 않고, 알림 전송 실패는 DAG 결과를 바꾸지 않습니다.
 - **내부 엔드포인트 인증**: Airflow는 `X-Internal-Token` 헤더에 `INTERNAL_API_TOKEN` 값을 실어 호출하고, 백엔드는 값이 다르거나 `INTERNAL_API_TOKEN`이 비어 있으면 `401`(`UNAUTHORIZED`, `유효한 내부 인증 토큰이 필요합니다.`)을 반환합니다. 사용자 인증(`DEV_BYPASS_AUTH`, JWT)과 상관없이 토큰을 요구합니다. DAG가 Job 결과를 확인할 수 있도록 `GET /api/jobs/{job_id}/`는 사용자 인증 또는 이 토큰을 받습니다.
 
@@ -144,6 +158,7 @@
 | `backend/config/authentication.py` | `InternalTokenRequired`: 내부 엔드포인트 permission (토큰이 없으면 위 `401`). `HasInternalToken`: `IsAuthenticated \| HasInternalToken`처럼 사용자 인증의 대안으로 쓰는 permission | `/api/internal/...` 뷰의 `permission_classes` (T15, T22) |
 | `backend/wiki/jobs.py` | `start_job`: 비동기 Job 실행. `start_job_once`: 같은 `job_type`·`input_hash`의 대기·실행 중 Job이 있으면 그것을, 없으면 새 Job을 돌려줌(advisory lock으로 동시 요청도 하나만 생성, 10분 넘게 `queued`이거나 2시간 넘게 `running`인 Job은 버려진 것으로 보고 `failed`로 정리) | `202`로 응답하는 엔드포인트 (T05, T09, T15, T22) |
 | `GET /api/jobs/{job_id}/` | Job 상태 조회 (§7.2) | 프론트엔드 폴링 |
+| `backend/wiki/credentials.py` | `chat_config()`·`embedding_config()`: 등록 키(BYOK)가 있으면 그 행만으로, 없으면 env만으로 `ModelConfig`(공급자·모델·키·주소·차원)를 만듦. `embedding_config()`가 `None`이면 키워드 검색. `ModelConfig.embedding_kwargs()`는 `init_embeddings(**kwargs)`에 그대로 넘길 값. 이 모듈은 `search_rag.contracts`를 import하지 않음(순환 방지) | `wiki/llm.py`, `search_rag`(임베딩 생성, T16). RAG 답변 LLM은 `wiki.llm.invoke_structured`를 재사용 |
 
 ```python
 # wiki/jobs.py
@@ -158,7 +173,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 
 ---
 
-## 6. 데이터 모델 (PostgreSQL 12개 테이블 + ES 1개 인덱스)
+## 6. 데이터 모델 (PostgreSQL 13개 테이블 + ES 1개 인덱스)
 
 ### 6.1 앱별 모델 배치
 
@@ -167,7 +182,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | 앱 (소유) | 모델 → 테이블 |
 | --- | --- |
 | `collector` (최수빈) | `Topic` → `topic`, `SourceDocument` → `source_document`, `SourceVersion` → `source_version` *(불변)*, `SourceChunk` → `source_chunk` |
-| `wiki` (홍석진) | `WikiSchema` → `wiki_schema`, `WikiPage` → `wiki_page`, `WikiVersion` → `wiki_version` *(불변)*, `WikiCitation` → `wiki_citation`, `WikiRelation` → `wiki_relation`, `Proposal` → `proposal`, `Job` → `job` |
+| `wiki` (홍석진) | `WikiSchema` → `wiki_schema`, `WikiPage` → `wiki_page`, `WikiVersion` → `wiki_version` *(불변)*, `WikiCitation` → `wiki_citation`, `WikiRelation` → `wiki_relation`, `Proposal` → `proposal`, `Job` → `job`, `LlmCredential` → `llm_credential` |
 | `search_rag` (김혜현) | `ChatLog` → `chat_log` |
 
 - 테이블명은 Django 기본값(`<app>_<model>`)이 아니라 위 이름을 `Meta.db_table`로 지정합니다.
@@ -210,6 +225,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2. 요청 `{schema_id?, message}`. 턴마다 `mode=chat` 행을 새로 만들고 기준 스키마는 바꾸지 않음. `schema_id`가 있으면 그 이름으로 revision + 1, 없으면 LLM이 지은 이름. LLM 규칙이 2회 연속 §8.3을 어기면 `502 LLM_OUTPUT_INVALID` |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격. 사용자 인증 또는 `X-Internal-Token`(DAG용) |
+| `GET/PUT/PATCH/DELETE` | `/api/llm-settings/` | LLM 키 등록(BYOK)·모델 선택·해제 (FR-21) | 사용자 인증만(내부 토큰 불가). `PUT {api_key, provider?, chat_model?}`, `PATCH {chat_model}`. 응답은 `source`(`user`·`server`·`none`)·`provider`·`key_hint`·`chat_model`·`embedding_model`·`available_models`·`reindex_job_id`이고 키 원문·암호문은 없음. `key_hint`는 16자 이상 키의 끝 4자. 외부 호출이 없어 동기 `200`이며, 임베딩 모델이 바뀌면 `reindex` Job을 시작하고 그 id를 `reindex_job_id`에 담음. 형식 오류·공급자 불일치·목록 밖 모델은 `400 INVALID`, 등록 키 없이 `PATCH`는 `404` |
 | `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
 | `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3. `version_no` 내림차순. Diff는 서버가 계산하지 않고 프론트엔드가 두 버전의 `body_md`로 만듦. 타임라인용 `sources`는 그 버전에서 **새로** 인용된 원문 버전 목록(`document_id`, `title`, `original_url`, `collected_at`=인용한 `SourceVersion`의 생성 시각, 날짜순)이며, 직전 버전에도 있던 원문은 넣지 않음 |

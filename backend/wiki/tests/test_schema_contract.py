@@ -147,6 +147,21 @@ SCHEMA = {
         "unique": [],
         "fk": {},
     },
+    "llm_credential": {
+        "columns": {
+            "id": False,
+            "provider": False,
+            "api_key_encrypted": True,
+            "key_hint": True,
+            "base_url": True,
+            "chat_model": False,
+            "proxy_models": True,
+            "created_at": False,
+            "updated_at": False,
+        },
+        "unique": [],
+        "fk": {},
+    },
     "chat_log": {
         "columns": {
             "id": False,

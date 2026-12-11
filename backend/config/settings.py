@@ -124,7 +124,8 @@ DEV_BYPASS_AUTH = _parse_bool("DEV_BYPASS_AUTH")
 INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN", "")
 FERNET_KEY = os.environ.get("FERNET_KEY", "")
 
-# LLM과 임베딩은 공급자가 달라(예: Anthropic · Google) 키를 따로 둔다
+# 서버 기본 LLM·임베딩 (env). 사용자가 키를 등록하면(BYOK) 그 행만 쓰고 env와 섞지 않는다
+# (wiki/credentials.py). LLM과 임베딩은 공급자가 달라(예: Anthropic · Google) 키를 따로 둔다
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 # 비우면 공급자 기본 주소. 사내 게이트웨이(예: SSAFY GMS)를 거칠 때만 채운다
@@ -136,6 +137,9 @@ EMBEDDING_API_KEY = os.environ.get("EMBEDDING_API_KEY", "")
 EMBEDDING_BASE_URL = os.environ.get("EMBEDDING_BASE_URL", "")
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "gemini-embedding-2")
 EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
+# 구독 요금제 프록시(OpenAI 호환 주소)로 허용할 origin 목록 (scheme://host:port, 정확 일치).
+# 비우면 기능이 꺼진다. 운영 서버에서는 비워 둔다 (docs/adr/0002-byok-and-subscription-proxy.md)
+LLM_PROXY_ALLOWED_ORIGINS = _parse_csv("LLM_PROXY_ALLOWED_ORIGINS")
 
 SEARCH_BACKEND = os.environ.get("SEARCH_BACKEND", "elasticsearch")
 ES_URL = os.environ.get("ES_URL", "http://elasticsearch:9200")

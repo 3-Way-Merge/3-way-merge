@@ -1,7 +1,7 @@
 # DB 명세서 (`docs/DB_SPEC.md`)
 
 > 원본 산출물: `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` (`6. DB모델링`, `7. DB명세서` 기준)
-> 단일 진실 공급원(SoT)인 PostgreSQL 16의 **총 12개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
+> 단일 진실 공급원(SoT)인 PostgreSQL 16의 **총 13개 테이블** 명세입니다. 모델은 앱별로 나눠 둡니다(`docs/SPEC.md` §6.1): 1~4번은 `backend/collector/models.py`, 5~10번과 12·13번은 `backend/wiki/models.py`, 11번은 `backend/search_rag/models.py`. Day 1(T02)의 최초 작성과 통합 마이그레이션은 홍석진(팀원 2)이 수행합니다.
 
 ## 공통 DB 규칙
 - **PK**: 전 테이블 `UUID`
@@ -138,3 +138,16 @@
 | `wiki_version_id` | `UUID` | NO | FK | `wiki_version.id` (관계를 가진 문서의 버전) |
 | `target_page_id` | `UUID` | NO | FK | `wiki_page.id` (관계가 가리키는 문서) |
 | `relation_type` | `VARCHAR(16)` | NO | - | `broader`, `prerequisite`, `contrasts` · `UNIQUE(wiki_version_id, target_page_id, relation_type)` |
+
+## 13. `llm_credential` *(사용자가 등록한 LLM API 키 · BYOK)*
+사용자가 등록한 LLM API 키와 고른 채팅 모델입니다(FR-21, `docs/SPEC.md` §5·§7.2). 단일 사용자 MVP라 행은 최대 1개입니다. 등록·해제는 advisory lock(`llm_credential`) 안에서 기존 행을 지우고 새로 만들고, 모델 선택만 그 자리에서 바꿉니다. 행이 없으면 서버 env(`LLM_*`·`EMBEDDING_*`)를 씁니다. 임베딩 모델은 저장하지 않고 `provider`에서 정합니다(`backend/wiki/credentials.py`).
+
+| 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | 등록 ID |
+| `provider` | `VARCHAR(24)` | NO | - | `openai`, `anthropic`, `gemini`, `gms` |
+| `api_key_encrypted` | `TEXT` | NO | - | `FERNET_KEY`로 암호화한 키. 원문은 저장하지 않고, 이 값은 어떤 API 응답·로그·Job에도 내보내지 않음 |
+| `key_hint` | `VARCHAR(4)` | YES | - | 화면 표시용 끝 4자. 16자 미만 키는 `NULL` (자격 정보로 취급하지 않는 마스킹 값) |
+| `chat_model` | `VARCHAR(100)` | NO | - | 공급자별 카탈로그(`credentials.CHAT_MODELS`) 안의 모델 |
+| `created_at` | `TIMESTAMPTZ` | NO | - | 등록 시각 (UTC) |
+| `updated_at` | `TIMESTAMPTZ` | NO | - | 마지막 변경(모델 선택) 시각 (UTC) |

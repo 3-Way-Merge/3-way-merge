@@ -5,12 +5,16 @@ from collections import defaultdict
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers, status
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from config.authentication import HasInternalToken, InternalTokenRequired
+from wiki import llm_settings
 from wiki.compiler.service import load_sources, start_compile
+from wiki.credentials import PROVIDER_CHOICES
 from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
 from wiki.services import save_user_edit, start_dreaming
 from wiki.versions import current_version
@@ -175,3 +179,46 @@ class DreamingRunView(APIView):
 
     def post(self, request):
         return accepted(start_dreaming())
+
+
+class LlmSettingsRequestSerializer(serializers.Serializer):
+    # 오류 문구에 입력값을 되돌려주지 않는다(키를 다른 칸에 잘못 붙여 넣어도 응답에 실리지 않게)
+    api_key = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, max_length=512, default=""
+    )
+    provider = serializers.ChoiceField(
+        choices=PROVIDER_CHOICES,
+        required=False,
+        error_messages={"invalid_choice": "지원하지 않는 공급자입니다."},
+    )
+    chat_model = serializers.CharField(required=False, max_length=100)
+    base_url = serializers.CharField(required=False, max_length=200)
+
+
+class LlmModelRequestSerializer(serializers.Serializer):
+    chat_model = serializers.CharField(max_length=100)
+
+
+class LlmSettingsView(APIView):
+    """BYOK 키·구독 프록시 등록과 모델 선택. 내부 토큰은 받지 않는다(DAG가 키를 바꾸지 못하게)."""
+
+    permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer]
+    parser_classes = [JSONParser]
+    http_method_names = ["get", "put", "patch", "delete", "options"]
+
+    def get(self, request):
+        return Response(llm_settings.current())
+
+    def put(self, request):
+        serializer = LlmSettingsRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(llm_settings.register(**serializer.validated_data))
+
+    def patch(self, request):
+        serializer = LlmModelRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(llm_settings.select_model(serializer.validated_data["chat_model"]))
+
+    def delete(self, request):
+        return Response(llm_settings.remove())
