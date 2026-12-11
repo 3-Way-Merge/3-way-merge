@@ -558,7 +558,6 @@
           "source": "server",
           "provider": "anthropic",
           "key_hint": null,
-          "base_url": null,
           "chat_model": "claude-haiku-5-5",
           "embedding_model": "gemini-embedding-2",
           "available_models": [
@@ -575,7 +574,6 @@
           "source": "user",
           "provider": "gms",
           "key_hint": "wxyz",
-          "base_url": null,
           "chat_model": "claude-haiku-5-5",
           "embedding_model": "gemini-embedding-2",
           "available_models": [
@@ -602,7 +600,6 @@
           "source": "user",
           "provider": "gms",
           "key_hint": "wxyz",
-          "base_url": null,
           "chat_model": "claude-haiku-5-5",
           "embedding_model": "gemini-embedding-2",
           "available_models": [
@@ -625,7 +622,6 @@
           "source": "user",
           "provider": "anthropic",
           "key_hint": "MPLE",
-          "base_url": null,
           "chat_model": "claude-sonnet-5-5",
           "embedding_model": null,
           "available_models": [
@@ -634,27 +630,6 @@
             "claude-opus-5-5"
           ],
           "reindex_job_id": null
-        }
-      },
-      {
-        "name": "구독 요금제 프록시(OpenAI 호환) 등록: 모델 목록은 프록시의 /models에서 받음",
-        "request": {
-          "base_url": "http://host.docker.internal:8317/v1",
-          "api_key": "replace-me"
-        },
-        "status": 200,
-        "body": {
-          "source": "user",
-          "provider": "openai_compatible",
-          "key_hint": null,
-          "base_url": "http://host.docker.internal:8317/v1",
-          "chat_model": "gpt-6-sol",
-          "embedding_model": null,
-          "available_models": [
-            "gpt-6-sol",
-            "claude-opus-5-5"
-          ],
-          "reindex_job_id": "00000010-0000-4000-8000-000000000010"
         }
       },
       {
@@ -672,47 +647,6 @@
             ]
           }
         }
-      },
-      {
-        "name": "허용 목록 밖의 프록시 주소",
-        "request": {
-          "base_url": "http://host.docker.internal:9200"
-        },
-        "status": 400,
-        "body": {
-          "error_code": "INVALID",
-          "message": "Invalid input.",
-          "detail": {
-            "base_url": [
-              "허용되지 않은 프록시 주소입니다."
-            ]
-          }
-        }
-      },
-      {
-        "name": "프록시가 키를 거부함",
-        "request": {
-          "base_url": "http://host.docker.internal:8317/v1",
-          "api_key": "wrong-proxy-key"
-        },
-        "status": 400,
-        "body": {
-          "error_code": "LLM_KEY_INVALID",
-          "message": "LLM 연결 정보(키·모델·주소)가 올바르지 않습니다. 설정에서 다시 등록하세요.",
-          "detail": {}
-        }
-      },
-      {
-        "name": "프록시에 연결할 수 없음",
-        "request": {
-          "base_url": "http://host.docker.internal:8317/v1"
-        },
-        "status": 503,
-        "body": {
-          "error_code": "SERVICE_UNAVAILABLE",
-          "message": "검색 서버나 외부 AI 서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요.",
-          "detail": {}
-        }
       }
     ]
   },
@@ -728,7 +662,6 @@
           "source": "user",
           "provider": "gms",
           "key_hint": "wxyz",
-          "base_url": null,
           "chat_model": "gpt-6-luna",
           "embedding_model": "gemini-embedding-2",
           "available_models": [
@@ -780,7 +713,6 @@
           "source": "server",
           "provider": "anthropic",
           "key_hint": null,
-          "base_url": null,
           "chat_model": "claude-haiku-5-5",
           "embedding_model": "gemini-embedding-2",
           "available_models": [
