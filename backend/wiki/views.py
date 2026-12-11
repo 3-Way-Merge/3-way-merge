@@ -180,37 +180,61 @@ class DreamingRunView(APIView):
         return accepted(start_dreaming())
 
 
-class LlmSettingsRequestSerializer(serializers.Serializer):
-    # 오류 문구에 입력값을 되돌려주지 않는다(키를 다른 칸에 잘못 붙여 넣어도 응답에 실리지 않게)
-    # 공급자는 키 접두사로 정한다(wiki/credentials.py)
+class LlmConnectRequestSerializer(serializers.Serializer):
+    # 공급자는 키 접두사로 정한다(wiki/credentials.py). 오류 문구에 입력값을 되돌려주지 않는다
     api_key = serializers.CharField(write_only=True, max_length=512)
-    chat_model = serializers.CharField(required=False, max_length=100)
 
 
-class LlmModelRequestSerializer(serializers.Serializer):
-    chat_model = serializers.CharField(max_length=100)
+class LlmModelChoiceSerializer(serializers.Serializer):
+    provider = serializers.CharField(max_length=24)
+    model = serializers.CharField(max_length=100)
 
 
-class LlmSettingsView(APIView):
-    """BYOK 키 등록과 모델 선택. 내부 토큰은 받지 않는다(DAG가 키를 바꾸지 못하게)."""
+class LlmSelectRequestSerializer(serializers.Serializer):
+    main = LlmModelChoiceSerializer(required=False)
+    light = LlmModelChoiceSerializer(required=False)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("main이나 light 중 하나는 보내야 합니다.")
+        return attrs
+
+
+class _LlmSettingsBase(APIView):
+    """내부 토큰은 받지 않는다(DAG가 키를 바꾸지 못하게). JSON만 받고 내보낸다."""
 
     permission_classes = [IsAuthenticated]
     renderer_classes = [JSONRenderer]
     parser_classes = [JSONParser]
-    http_method_names = ["get", "put", "patch", "delete", "options"]
+
+
+class LlmSettingsView(_LlmSettingsBase):
+    """연결한 공급자 목록과 기본·라이트·임베딩 선택."""
+
+    http_method_names = ["get", "patch", "options"]
 
     def get(self, request):
         return Response(llm_settings.current())
 
-    def put(self, request):
-        serializer = LlmSettingsRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        return Response(llm_settings.register(**serializer.validated_data))
-
     def patch(self, request):
-        serializer = LlmModelRequestSerializer(data=request.data)
+        serializer = LlmSelectRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(llm_settings.select_model(serializer.validated_data["chat_model"]))
+        return Response(llm_settings.select(**serializer.validated_data))
 
-    def delete(self, request):
-        return Response(llm_settings.remove())
+
+class LlmProviderListView(_LlmSettingsBase):
+    """공급자 연결(BYOK). 같은 공급자는 교체한다."""
+
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        serializer = LlmConnectRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(llm_settings.connect(serializer.validated_data["api_key"]))
+
+
+class LlmProviderDetailView(_LlmSettingsBase):
+    http_method_names = ["delete", "options"]
+
+    def delete(self, request, provider):
+        return Response(llm_settings.disconnect(provider))

@@ -1,18 +1,26 @@
-"""BYOK 키 등록·모델 선택·해제 (`/api/llm-settings/`, docs/SPEC.md §7.2, ADR 0002).
+"""LLM 공급자 연결·해제와 기본·라이트 모델 선택 (`/api/llm-settings/`, docs/SPEC.md §7.2, ADR 0002).
 
-키는 네트워크로 검증하지 않는다(공급자마다 검증 경로가 다르고 GMS는 근거가 없다). 키가 틀렸거나
-폐기됐으면 실제 호출에서 `LLM_KEY_INVALID`가 난다.
+사용자는 공급자를 여러 개 연결할 수 있고(공급자마다 하나), 연결된 공급자들의 모델 가운데 기본·라이트
+모델을 각각 고른다. 연결할 때 공급자의 모델 목록 API에서 채팅 모델을 불러온다.
+목록 API가 없거나(GMS) 공급자에 닿지 못하면 코드 카탈로그를 쓴다.
+공급자가 키를 거부하면(401·403) `LLM_KEY_INVALID`다.
+그 밖의 키 검증은 하지 않는다(실제 호출에서 `LLM_KEY_INVALID`가 난다).
 """
 
+import httpx
 from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
 from wiki import credentials, versions
-from wiki.credentials import CHAT_MODELS, KEY_PATTERN
+from wiki.credentials import CHAT_MODELS, EMBEDDINGS, KEY_PATTERN, OFFICIAL_URLS, Provider
+from wiki.errors import LlmKeyInvalid
 from wiki.jobs import start_job_once
 from wiki.locks import advisory_xact_lock
 from wiki.models import Job, LlmCredential
 
+MODELS_TIMEOUT_SECONDS = 5
+# 채팅에 쓰지 않는 OpenAI 모델(음성·실시간·이미지·검색 전용 등)은 목록에서 뺀다
+_OPENAI_NON_CHAT = ("audio", "realtime", "transcribe", "tts", "image", "search")
 UNSUPPORTED_KEY = (
     "지원하지 않는 키 형식입니다. SSAFY GMS(S16), OpenAI(sk-proj-), Anthropic(sk-ant-), "
     "Gemini(AIza) 키를 넣어 주세요."
@@ -21,78 +29,184 @@ UNSUPPORTED_KEY = (
 
 def current(reindex_job_id=None) -> dict:
     """키 원문과 암호문은 어떤 응답에도 넣지 않는다. `key_hint`는 끝 4자다."""
-    row = credentials.credential()
-    if row is None:
-        server = credentials.server_key()
+    rows = credentials.connections()
+    if rows:
+        main = next((r for r in rows if r.main_model), None)
+        light = next((r for r in rows if r.light_model), None)
+        embedding = credentials.embedding_provider_of(rows)
         return {
-            "source": "server" if server else "none",
-            "provider": server[0] if server else None,
-            "key_hint": None,
-            "chat_model": server[2] if server else None,
-            "embedding_model": credentials.embedding_model(),
-            "available_models": [server[2]] if server else [],
+            "source": "user",
+            "providers": [
+                {
+                    "provider": r.provider,
+                    "key_hint": r.key_hint,
+                    "models": _models(r),
+                    "embedding_model": EMBEDDINGS.get(r.provider),
+                }
+                for r in rows
+            ],
+            "main": _choice(main, main.main_model if main else None),
+            "light": _choice(light, light.light_model if light else None),
+            "embedding": _choice(embedding, EMBEDDINGS[embedding.provider] if embedding else None),
             "reindex_job_id": reindex_job_id,
         }
+    server = credentials.server_key()
+    if server is None:
+        return {
+            "source": "none",
+            "providers": [],
+            "main": None,
+            "light": None,
+            "embedding": None,
+            "reindex_job_id": reindex_job_id,
+        }
+    provider = server[0]
+    embedding_model = credentials.embedding_model()
     return {
-        "source": "user",
-        "provider": row.provider,
-        "key_hint": row.key_hint,
-        "chat_model": row.chat_model,
-        "embedding_model": credentials.embedding_model(),
-        "available_models": _models(row),
+        "source": "server",
+        "providers": [],
+        "main": {"provider": provider, "model": server[2]},
+        "light": {"provider": provider, "model": credentials.chat_config(light=True).model},
+        "embedding": {"provider": provider, "model": embedding_model} if embedding_model else None,
         "reindex_job_id": reindex_job_id,
     }
 
 
-def register(api_key="", chat_model=None) -> dict:
-    return _replace(_key_row(api_key, chat_model))
+def connect(api_key: str) -> dict:
+    """공급자를 연결한다. 같은 공급자가 이미 있으면 키와 모델 목록만 바꾼다.
 
-
-def select_model(chat_model: str) -> dict:
-    with transaction.atomic():
-        advisory_xact_lock("llm_credential")
-        row = LlmCredential.objects.select_for_update().first()
-        if row is None:
-            raise NotFound("등록한 LLM 키가 없습니다.")
-        if chat_model not in _models(row):
-            raise ValidationError({"chat_model": ["고를 수 없는 모델입니다."]})
-        row.chat_model = chat_model
-        row.save(update_fields=["chat_model", "updated_at"])
-    return current()
-
-
-def remove() -> dict:
-    return _replace(None)
-
-
-def _key_row(api_key, chat_model) -> LlmCredential:
+    기본·라이트를 맡은 연결이 없으면 가장 먼저 연결한 공급자의 기본값으로 채운다.
+    """
     provider = credentials.detect_provider(api_key)
     if not KEY_PATTERN.fullmatch(api_key) or provider is None:
         raise ValidationError({"api_key": [UNSUPPORTED_KEY]})
-    models = CHAT_MODELS[provider]
-    if chat_model is not None and chat_model not in models:
-        raise ValidationError({"chat_model": ["고를 수 없는 모델입니다."]})
-    return LlmCredential(
-        provider=provider,
-        api_key_encrypted=credentials.encrypt(api_key),
-        key_hint=_hint(api_key),
-        chat_model=chat_model or models[0],
-    )
+    listed = provider_models(provider, api_key)
+    encrypted = credentials.encrypt(api_key)
+
+    def change():
+        row = LlmCredential.objects.select_for_update().filter(provider=provider).first()
+        row = row or LlmCredential(provider=provider)
+        row.api_key_encrypted, row.key_hint, row.listed_models = encrypted, _hint(api_key), listed
+        models = _models(row)
+        # 다시 연결해 목록이 바뀌었으면, 더는 없는 모델의 선택을 기본값으로 되돌린다
+        main, light = credentials.default_models(provider, models)
+        if row.main_model and row.main_model not in models:
+            row.main_model = main
+        if row.light_model and row.light_model not in models:
+            row.light_model = light
+        row.save()
+        _fill_missing_choices()
+
+    return _change(change)
 
 
-def _replace(row: LlmCredential | None) -> dict:
-    """행을 바꾸고, 색인에 쓰는 임베딩 모델이 달라졌으면 전체 재색인 Job을 띄운다."""
+def disconnect(provider: str) -> dict:
+    """연결을 끊는다. 그 연결이 맡던 기본·라이트는 남은 연결의 기본값으로 넘긴다."""
+
+    def change():
+        deleted, _ = LlmCredential.objects.filter(provider=provider).delete()
+        if not deleted:
+            raise NotFound("연결하지 않은 공급자입니다.")
+        _fill_missing_choices()
+
+    return _change(change)
+
+
+def select(main=None, light=None) -> dict:
+    """기본·라이트 모델을 고른다. 연결된 공급자의 모델 목록 안에서만 고른다."""
+    with transaction.atomic():
+        advisory_xact_lock("llm_credential")
+        rows = {r.provider: r for r in LlmCredential.objects.select_for_update()}
+        if not rows:
+            raise NotFound("연결한 공급자가 없습니다.")
+        for field, choice in (("main_model", main), ("light_model", light)):
+            if choice is None:
+                continue
+            row = rows.get(choice["provider"])
+            if row is None or choice["model"] not in _models(row):
+                key = field.removesuffix("_model")
+                raise ValidationError({key: ["연결한 공급자의 모델 가운데에서 고르세요."]})
+            for other in rows.values():
+                setattr(other, field, choice["model"] if other is row else None)
+        for row in rows.values():
+            row.save(update_fields=["main_model", "light_model", "updated_at"])
+    return current()
+
+
+def provider_models(provider: str, api_key: str) -> list[str] | None:
+    """공급자의 모델 목록 API로 채팅 모델 이름을 불러온다. 목록 API가 없거나 실패하면 None.
+
+    응답 본문·예외 문구는 키를 담을 수 있어 어디에도 싣지 않는다. 리다이렉트는 따르지 않는다.
+    """
+    if provider == Provider.OPENAI:
+        url, headers = f"{OFFICIAL_URLS['openai']}/models", {"Authorization": f"Bearer {api_key}"}
+    elif provider == Provider.ANTHROPIC:
+        url = f"{OFFICIAL_URLS['anthropic']}/v1/models?limit=1000"
+        headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+    elif provider == Provider.GEMINI:
+        url = f"{OFFICIAL_URLS['google_genai']}/v1beta/models?pageSize=1000"
+        headers = {"x-goog-api-key": api_key}
+    else:  # GMS는 모델 목록 API가 없다(가이드 기준)
+        return None
+    try:
+        response = httpx.get(
+            url, headers=headers, timeout=MODELS_TIMEOUT_SECONDS, follow_redirects=False
+        )
+    except httpx.HTTPError:
+        return None
+    if response.status_code in (401, 403):
+        raise LlmKeyInvalid()
+    if response.status_code != 200:
+        return None
+    try:
+        names = _chat_model_names(provider, response.json())
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    names = sorted({n for n in names if isinstance(n, str) and 0 < len(n) <= 100})
+    return names or None
+
+
+def _chat_model_names(provider: str, data: dict) -> list[str]:
+    if provider == Provider.OPENAI:
+        ids = [m["id"] for m in data["data"]]
+        return [
+            i for i in ids if i.startswith("gpt-") and not any(x in i for x in _OPENAI_NON_CHAT)
+        ]
+    if provider == Provider.ANTHROPIC:
+        return [m["id"] for m in data["data"]]
+    return [
+        m["name"].removeprefix("models/")
+        for m in data["models"]
+        if m["name"].startswith("models/gemini-")
+        and "generateContent" in m.get("supportedGenerationMethods", [])
+    ]
+
+
+def _change(change) -> dict:
+    """연결을 바꾸고, 색인에 쓰는 임베딩 모델이 달라졌으면 전체 재색인 Job을 띄운다."""
     before = credentials.embedding_model()
     with transaction.atomic():
-        # gunicorn 워커 둘이 동시에 등록해도 행이 하나만 남게 한다
+        # gunicorn 워커 둘이 동시에 바꿔도 공급자당 한 행, 기본·라이트 각 한 행을 지킨다
         advisory_xact_lock("llm_credential")
-        LlmCredential.objects.all().delete()
-        if row is not None:
-            row.save()
+        change()
     job_id = None
     if credentials.embedding_model() != before:
         job_id = str(start_job_once(Job.JobType.REINDEX, "all", _reindex_until_stable).id)
     return current(job_id)
+
+
+def _fill_missing_choices() -> None:
+    """기본·라이트를 맡은 연결이 없으면 가장 먼저 연결한 공급자의 기본값으로 채운다."""
+    rows = list(LlmCredential.objects.select_for_update().order_by("created_at", "id"))
+    if not rows:
+        return
+    first = rows[0]
+    main, light = credentials.default_models(first.provider, _models(first))
+    if not any(r.main_model for r in rows):
+        first.main_model = main
+    if not any(r.light_model for r in rows):
+        first.light_model = light
+    first.save(update_fields=["main_model", "light_model", "updated_at"])
 
 
 def _reindex_until_stable() -> dict:
@@ -105,7 +219,11 @@ def _reindex_until_stable() -> dict:
 
 
 def _models(row: LlmCredential) -> list[str]:
-    return CHAT_MODELS[row.provider]
+    return row.listed_models or CHAT_MODELS[row.provider]
+
+
+def _choice(row: LlmCredential | None, model: str | None) -> dict | None:
+    return {"provider": row.provider, "model": model} if row and model else None
 
 
 def _hint(api_key: str) -> str | None:

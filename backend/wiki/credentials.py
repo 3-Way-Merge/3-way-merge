@@ -1,4 +1,4 @@
-"""LLM·임베딩 연결 정보를 정한다: 사용자가 등록한 API 키(BYOK)가 우선이고, 없으면 서버 키(env).
+"""LLM·임베딩 연결 정보를 정한다: 사용자가 연결한 공급자(BYOK)가 우선이고, 없으면 서버 키(env).
 
 서버 키도 `LLM_API_KEY` 하나이고 등록 키와 같은 규칙(접두사 → 공급자·주소·임베딩)으로 해석한다.
 
@@ -64,6 +64,9 @@ _CHAT_FAMILIES = {
     Provider.GEMINI: ("gemini-",),
     Provider.GMS: ("claude-", "gpt-", "gemini-"),
 }
+# 임베딩이 되는 공급자를 여러 개 연결했을 때 고르는 순서. Gemini를 OpenAI보다 앞에 둔다
+# (text-embedding-3-small은 한국어 검색 품질이 낮다는 보고, docs/adr/0001 §5.2)
+EMBEDDING_PRIORITY = [Provider.GMS, Provider.GEMINI, Provider.OPENAI]
 _EMBEDDING_FAMILIES = {
     Provider.OPENAI: ("text-embedding-",),
     Provider.GEMINI: ("gemini-embedding-",),
@@ -140,8 +143,9 @@ def encrypt(api_key: str) -> str:
     return _fernet().encrypt(api_key.encode()).decode()
 
 
-def credential() -> LlmCredential | None:
-    return LlmCredential.objects.first()
+def connections() -> list[LlmCredential]:
+    """사용자가 연결한 공급자들(공급자마다 한 행). 하나라도 있으면 서버 키는 쓰지 않는다."""
+    return list(LlmCredential.objects.order_by("created_at", "id"))
 
 
 def server_key() -> tuple[str, str, str] | None:
@@ -152,75 +156,91 @@ def server_key() -> tuple[str, str, str] | None:
     provider = detect_provider(settings.LLM_API_KEY)
     if provider is None:
         return None
-    return provider, settings.LLM_API_KEY, _main_model(provider, None)
+    return provider, settings.LLM_API_KEY, _server_model(provider, light=False)
 
 
 def chat_config(light: bool = False) -> ModelConfig:
     """메인 호출(컴파일·Dreaming·RAG 답변) 또는 경량 호출(`light=True`)의 연결 정보.
 
+    사용자가 연결한 공급자가 있으면 기본·라이트 모델을 맡은 연결을 쓰고, 없으면 서버 키를 쓴다.
     다른 파트도 키를 따로 두지 않고 이 함수(보통 `wiki.llm.invoke_structured`)로 같은 키를 쓴다.
     """
-    provider, row = _source()
-    if provider is None:  # 등록 키도 서버 키도 없다
+    rows = connections()
+    if rows:
+        field = "light_model" if light else "main_model"
+        row = next((r for r in rows if getattr(r, field)), None)
+        if row is None:  # 연결은 있는데 맡은 모델이 없다(불변식이 깨짐)
+            raise LlmKeyInvalid()
+        return _chat(row.provider, _decrypt(row), getattr(row, field))
+    server = server_key()
+    if server is None:  # 연결한 공급자도 서버 키도 없다
         raise LlmKeyInvalid()
-    if light:
-        model = _pick(settings.LLM_LIGHT_MODEL, _CHAT_FAMILIES[provider], LIGHT_MODELS[provider])
-    else:
-        model = _main_model(provider, row)
-    return _chat(provider, _api_key(row), model)
+    provider, api_key, _ = server
+    return _chat(provider, api_key, _server_model(provider, light=light))
 
 
 def chat_identity() -> tuple[str, str]:
     """Job 중복 판단용 (공급자, 메인 모델). 키·주소는 넣지 않는다(SPEC §5 input_hash 규칙)."""
-    provider, row = _source()
-    return (provider, _main_model(provider, row)) if provider else ("", "")
+    row = next((r for r in connections() if r.main_model), None)
+    if row is not None:
+        return row.provider, row.main_model
+    server = server_key()
+    return (server[0], server[2]) if server else ("", "")
 
 
 def embedding_config() -> ModelConfig | None:
     """None이면 임베딩 없이 키워드 검색으로 간다.
 
-    쓰고 있는 키(등록 키, 없으면 서버 키)의 공급자로 임베딩을 만들 수 없으면 None이다.
-    등록 키로 임베딩을 만들 수 없을 때 서버 키로 넘어가지 않는다.
-    자기 키를 등록한 사용자의 노트를 서버 공급자로 보내지 않기 위해서다.
+    연결한 공급자가 있으면 그중 임베딩이 되는 공급자(`EMBEDDING_PRIORITY` 순)를 쓰고,
+    없으면 None이다.
+    연결한 공급자로 임베딩을 만들 수 없을 때 서버 키로 넘어가지 않는다.
+    자기 키를 연결한 사용자의 노트를 서버 공급자로 보내지 않기 위해서다.
     """
-    model = embedding_model()
-    if model is None:
+    source = _embedding_source()
+    if source is None:
         return None
-    provider, row = _source()
+    provider, row, model = source
+    api_key = _decrypt(row) if row is not None else settings.LLM_API_KEY
     langchain_provider = "openai" if model.startswith("text-embedding-") else "google_genai"
     urls = GMS_URLS if provider == Provider.GMS else OFFICIAL_URLS
     return ModelConfig(
-        langchain_provider,
-        model,
-        _api_key(row),
-        urls[langchain_provider],
-        settings.EMBEDDING_DIM,
+        langchain_provider, model, api_key, urls[langchain_provider], settings.EMBEDDING_DIM
     )
 
 
 def embedding_model() -> str | None:
     """지금 색인에 쓰는 임베딩 모델 이름. 바뀌면 전체 재색인한다. 키를 복호화하지 않는다."""
-    provider, _ = _source()
+    source = _embedding_source()
+    return source[2] if source else None
+
+
+def embedding_provider_of(rows: list[LlmCredential]) -> LlmCredential | None:
+    """연결 가운데 임베딩을 맡을 행. 우선순위는 `EMBEDDING_PRIORITY`다."""
+    by_provider = {r.provider: r for r in rows}
+    return next((by_provider[p] for p in EMBEDDING_PRIORITY if p in by_provider), None)
+
+
+def default_models(provider: str, models: list[str]) -> tuple[str, str]:
+    """(기본, 라이트) 기본값. 카탈로그 기본이 불러온 목록에 없으면 목록 첫째를 쓴다."""
+    main, light = CHAT_MODELS[provider][0], LIGHT_MODELS[provider]
+    return (main if main in models else models[0], light if light in models else models[0])
+
+
+def _embedding_source() -> tuple[str, LlmCredential | None, str] | None:
+    rows = connections()
+    if rows:
+        row = embedding_provider_of(rows)
+        return (row.provider, row, EMBEDDINGS[row.provider]) if row else None
+    provider = detect_provider(settings.LLM_API_KEY)
     if provider not in EMBEDDINGS:
         return None
-    return _pick(settings.EMBEDDING_MODEL, _EMBEDDING_FAMILIES[provider], EMBEDDINGS[provider])
+    model = _pick(settings.EMBEDDING_MODEL, _EMBEDDING_FAMILIES[provider], EMBEDDINGS[provider])
+    return provider, None, model
 
 
-def _source() -> tuple[str | None, LlmCredential | None]:
-    """(쓰고 있는 키의 공급자, 등록 행). 등록 행이 없으면 서버 키. 쓸 키가 없으면 공급자가 None."""
-    row = credential()
-    if row is not None:
-        return row.provider, row
-    return detect_provider(settings.LLM_API_KEY), None
-
-
-def _api_key(row: LlmCredential | None) -> str:
-    return _decrypt(row) if row is not None else settings.LLM_API_KEY
-
-
-def _main_model(provider: str, row: LlmCredential | None) -> str:
-    if row is not None:
-        return row.chat_model
+def _server_model(provider: str, light: bool) -> str:
+    if light:
+        return _pick(settings.LLM_LIGHT_MODEL, _CHAT_FAMILIES[provider], LIGHT_MODELS[provider])
     return _pick(settings.LLM_MODEL, _CHAT_FAMILIES[provider], CHAT_MODELS[provider][0])
 
 
