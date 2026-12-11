@@ -319,6 +319,8 @@ def cli_login(monkeypatch, settings):
     settings.LLM_SUBSCRIPTION_CLIS = ["claude_cli", "codex_cli"]
     checked = []
     monkeypatch.setattr(llm_cli, "check_login", checked.append)
+    # 테스트가 설치된 codex를 실제로 실행하지 않게 한다
+    monkeypatch.setattr(llm_cli, "codex_tools_safe", lambda: True)
     return checked
 
 
@@ -367,6 +369,35 @@ def test_subscription_cli_refuses_pasted_tokens_and_disabled_clis(client, cli_lo
     disabled = _subscribe(client, "claude")
     assert disabled.status_code == 400 and not LlmCredential.objects.exists()
     assert cli_login == []
+
+
+def test_unknown_subscription_is_refused_without_echoing_it(client, cli_login):
+    response = _subscribe(client, "gemini-oauth-0000")
+    assert response.status_code == 400 and b"gemini-oauth" not in response.content
+
+
+def test_codex_whose_tools_cannot_be_turned_off_is_refused(client, cli_login, monkeypatch):
+    from wiki import llm_cli
+
+    monkeypatch.setattr(llm_cli, "codex_tools_safe", lambda: False)
+    response = _subscribe(client, "codex")
+    assert response.status_code == 400 and not LlmCredential.objects.exists()
+    assert cli_login == []  # 도구 검사에서 멈추고 로그인 확인까지 가지 않는다
+
+
+def test_disabled_cli_hands_its_roles_over_and_cannot_be_chosen(client, cli_login, settings):
+    _subscribe(client, "claude")
+    settings.LLM_SUBSCRIPTION_CLIS = ["codex_cli"]  # 운영자가 Claude 연동을 끔
+
+    body = _connect(client, GMS_KEY).json()
+    assert body["main"] == {"provider": "gms", "model": "claude-haiku-5-5"}
+    assert body["light"]["provider"] == "gms"
+
+    choice = {"provider": "claude_cli", "model": "claude-sonnet-5-5"}
+    assert client.patch(URL, {"main": choice}, format="json").status_code == 400
+
+    settings.LLM_SUBSCRIPTION_CLIS = ["claude_cli"]  # 다시 켜면 고를 수 있다
+    assert client.patch(URL, {"main": choice}, format="json").json()["main"] == choice
 
 
 def test_subscription_cli_not_logged_in_is_refused(client, settings, monkeypatch):

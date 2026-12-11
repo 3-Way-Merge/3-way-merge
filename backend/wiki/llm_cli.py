@@ -2,7 +2,9 @@
 
 토큰을 꺼내 쓰지 않고, 공식 CLI의 비대화형 모드(`claude -p`, `codex exec`)에 프롬프트를 넘겨
 결과만 받는다. CLI는 도구를 쓰는 에이전트다. 수집한 웹 문서가 프롬프트에 들어가므로(프롬프트
-인젝션), 도구·확장을 모두 끄고 빈 임시 디렉터리에서, 서버 비밀이 없는 환경변수로 실행한다.
+인젝션), 끌 수 있는 도구·확장을 끄고 빈 임시 디렉터리에서, 서버 비밀이 없는 환경변수로 실행한다.
+Claude는 내장 도구가 하나도 없다. Codex는 셸·웹·브라우저·이미지 읽기를 끄지만 기능 플래그로 끌 수
+없는 도구(`exec` 코드 모드, 하위 에이전트)가 남는다. 읽기 전용 샌드박스가 쓰기를 막는다.
 """
 
 import json
@@ -47,8 +49,9 @@ CLAUDE_FLAGS = [
     "--disable-slash-commands",
     "--no-session-persistence",
 ]
-# Codex: 읽기 전용 샌드박스에 셸·브라우저·앱 도구까지 끄고,
-# 사용자 config(MCP 서버 등)와 규칙을 읽지 않는다
+# Codex: 읽기 전용 샌드박스에 셸·브라우저·앱·이미지 읽기·하위 에이전트 기능을 끄고,
+# 사용자 config(MCP 서버 등)와 규칙을 읽지 않는다. 기능 이름은 codex-cli 0.177.0 기준이고,
+# 모르는 이름이 있으면 Codex가 실행을 거부하므로 연결할 때 codex_tools_safe()로 확인한다
 CODEX_DISABLED_FEATURES = [
     "shell_tool",
     "unified_exec",
@@ -57,7 +60,14 @@ CODEX_DISABLED_FEATURES = [
     "browser_use_external",
     "in_app_browser",
     "tool_suggest",
+    "view_image",
+    "multi_agent",
+    "image_generation",
+    "computer_use",
+    "goals",
+    "sleep_tool",
 ]
+CODEX_FEATURE_FLAGS = [f"--disable={feature}" for feature in CODEX_DISABLED_FEATURES]
 CODEX_FLAGS = [
     "exec",
     "--skip-git-repo-check",
@@ -66,8 +76,17 @@ CODEX_FLAGS = [
     "--ignore-rules",
     "--sandbox",
     "read-only",
-    *(f"--disable={feature}" for feature in CODEX_DISABLED_FEATURES),
+    *CODEX_FEATURE_FLAGS,
 ]
+# 모델에 보이는 도구 목록에 이 낱말이 나오면 막아야 할 도구가 다시 켜진 것으로 보고 연결하지 않는다
+CODEX_FORBIDDEN_TOOLS = (
+    "view_image",
+    "web_search",
+    "shell",
+    "browser",
+    "computer_use",
+    "image_gen",
+)
 _AUTH_HINTS = ("login", "log in", "authenticat", "unauthorized", "401", "credential")
 
 
@@ -95,6 +114,30 @@ def check_login(provider: str) -> None:
         result = _run(args, "", workdir, LOGIN_CHECK_SECONDS)
     if result.returncode != 0:
         raise LlmKeyInvalid()
+
+
+def codex_tools_safe() -> bool:
+    """같은 기능 플래그로 모델에 보일 도구 목록을 뽑아, 막아야 할 도구가 없는지 본다(fail closed).
+
+    `codex debug prompt-input`은 모델을 부르지 않는다. 실행 때 `--ignore-user-config`로
+    사용자 설정을 읽지 않으므로, 여기서도 빈 임시 CODEX_HOME에서 확인한다.
+    Codex가 바뀌어 기능 이름이 없어졌거나 새 도구가 기본으로 켜지면 False다.
+    """
+    with tempfile.TemporaryDirectory(prefix="wiki-llm-") as workdir:
+        args = [settings.CODEX_CLI_PATH, "debug", "prompt-input", *CODEX_FEATURE_FLAGS, "ping"]
+        result = _run(args, "", workdir, LOGIN_CHECK_SECONDS, codex_home=workdir)
+    if result.returncode != 0:
+        return False
+    try:
+        items = json.loads(result.stdout)
+    except ValueError:
+        return False
+    if not isinstance(items, list):
+        return False
+    tools = json.dumps(
+        [i for i in items if isinstance(i, dict) and i.get("type") == "additional_tools"]
+    )
+    return tools != "[]" and not any(word in tools for word in CODEX_FORBIDDEN_TOOLS)
 
 
 def _claude(model, system, prompt, schema, workdir) -> dict:
@@ -140,7 +183,10 @@ def _codex(model, prompt, schema, workdir: Path) -> dict:
     ]
     result = _run(args, prompt, str(workdir), TIMEOUT_SECONDS)
     if result.returncode != 0:
-        raise _failure(result)
+        # codex는 stderr에 프롬프트 전문을 내므로 낱말로 원인을 가리지 않는다.
+        # 로그인 상태로 판정한다(로그아웃이면 check_login이 LlmKeyInvalid를 낸다)
+        check_login("codex_cli")
+        raise ServiceUnavailable()
     try:
         text = output_file.read_text(encoding="utf-8")
     except OSError as exc:
@@ -148,8 +194,10 @@ def _codex(model, prompt, schema, workdir: Path) -> dict:
     return _json_object(text)
 
 
-def _run(args, stdin_text, workdir, timeout) -> subprocess.CompletedProcess:
+def _run(args, stdin_text, workdir, timeout, codex_home=None) -> subprocess.CompletedProcess:
     env = {name: os.environ[name] for name in ENV_ALLOWLIST if name in os.environ}
+    if codex_home is not None:
+        env["CODEX_HOME"] = codex_home
     try:
         return subprocess.run(
             args,

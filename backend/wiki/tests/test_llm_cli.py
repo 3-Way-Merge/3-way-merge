@@ -13,6 +13,18 @@ from wiki.models import LlmCredential
 MESSAGES = [("system", "규칙"), ("human", "원문"), ("human", "수리 요청")]
 
 
+SERVER_SECRETS = (
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "FERNET_KEY",
+    "POSTGRES_PASSWORD",
+    "LLM_API_KEY",
+    "DJANGO_SECRET_KEY",
+    "INTERNAL_API_TOKEN",
+    "NOTION_API_TOKEN",
+)
+
+
 class Answer(BaseModel):
     text: str
 
@@ -21,7 +33,7 @@ class Answer(BaseModel):
 def runs(monkeypatch, settings):
     """subprocess.run을 가짜로 바꾸고 인자·환경·입력을 기록한다. 응답은 테스트가 정한다."""
     settings.CLAUDE_CLI_PATH, settings.CODEX_CLI_PATH = "/opt/claude", "/opt/codex"
-    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "FERNET_KEY", "POSTGRES_PASSWORD"):
+    for name in SERVER_SECRETS:
         monkeypatch.setenv(name, "server-secret")
     calls, replies = [], []
 
@@ -52,13 +64,27 @@ def test_claude_runs_without_tools_or_user_config_and_reads_structured_output(ru
 
     assert answer == Answer(text="답")
     args = calls[0]["args"]
-    assert args[0] == "/opt/claude" and "-p" in args
-    assert args[args.index("--tools") + 1] == ""  # 내장 도구 없음
-    assert {"--safe-mode", "--strict-mcp-config", "--no-session-persistence"} <= set(args)
-    assert "--bare" not in args and "--dangerously-skip-permissions" not in args
-    assert args[args.index("--model") + 1] == "claude-sonnet-5-5"
-    assert args[args.index("--system-prompt") + 1] == "규칙"
-    assert json.loads(args[args.index("--json-schema") + 1])["required"] == ["text"]
+    # 내장 도구 없음(--tools ""), 사용자 설정·MCP·슬래시 명령·세션 저장 끔
+    assert args[:-6] == [
+        "/opt/claude",
+        "-p",
+        "--output-format",
+        "json",
+        "--tools",
+        "",
+        "--safe-mode",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+    ]
+    assert args[-6:-1] == [
+        "--model",
+        "claude-sonnet-5-5",
+        "--system-prompt",
+        "규칙",
+        "--json-schema",
+    ]
+    assert json.loads(args[-1])["required"] == ["text"]
     assert calls[0]["input"] == "원문\n\n---\n\n수리 요청"
 
 
@@ -70,6 +96,17 @@ def test_cli_gets_only_allowlisted_env_in_an_empty_temp_dir(runs):
 
     env, cwd = calls[0]["env"], calls[0]["cwd"]
     assert "server-secret" not in env.values()
+    # 목록에 비밀이 섞이면 실패하도록 목록 자체를 고정한다
+    assert llm_cli.ENV_ALLOWLIST == (
+        "PATH",
+        "HOME",
+        "USER",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "CLAUDE_CONFIG_DIR",
+        "CODEX_HOME",
+    )
     assert set(env) <= set(llm_cli.ENV_ALLOWLIST)
     assert Path(cwd).name.startswith("wiki-llm-") and not Path(cwd).exists()  # 끝나면 지운다
 
@@ -115,12 +152,43 @@ def test_codex_runs_read_only_without_tools_and_reads_the_last_message(runs):
 
     assert llm_cli.invoke("codex_cli", "gpt-6-luna", MESSAGES, Answer).text == "코덱스"
     args = calls[0]["args"]
-    assert args[:2] == ["/opt/codex", "exec"] and args[-1] == "-"
-    assert args[args.index("--sandbox") + 1] == "read-only"
-    assert {"--ignore-user-config", "--ignore-rules", "--ephemeral"} <= set(args)
-    assert "--disable=shell_tool" in args and "--disable=unified_exec" in args
-    assert not any(a.startswith("--dangerously") for a in args)
-    assert args[args.index("-C") + 1] == calls[0]["cwd"]
+    disabled = [a.removeprefix("--disable=") for a in args if a.startswith("--disable=")]
+    assert args[:8] == [
+        "/opt/codex",
+        "exec",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--sandbox",
+        "read-only",
+    ]
+    assert disabled == [
+        "shell_tool",
+        "unified_exec",
+        "apps",
+        "browser_use",
+        "browser_use_external",
+        "in_app_browser",
+        "tool_suggest",
+        "view_image",
+        "multi_agent",
+        "image_generation",
+        "computer_use",
+        "goals",
+        "sleep_tool",
+    ]
+    assert args[8 + len(disabled) :] == [
+        "-C",
+        calls[0]["cwd"],
+        "-m",
+        "gpt-6-luna",
+        "--output-schema",
+        args[args.index("--output-schema") + 1],
+        "-o",
+        args[args.index("-o") + 1],
+        "-",
+    ]
     assert calls[0]["input"].startswith("규칙\n\n---\n\n원문")
 
 
@@ -129,6 +197,44 @@ def test_codex_without_last_message_is_invalid_output(runs):
     replies.append(("", 0, ""))
     with pytest.raises(LlmOutputInvalid):
         llm_cli.invoke("codex_cli", "gpt-6-luna", MESSAGES, Answer)
+
+
+@pytest.mark.parametrize(("login_code", "error"), [(0, ServiceUnavailable), (1, LlmKeyInvalid)])
+def test_codex_failure_is_judged_by_login_status_not_stderr(runs, login_code, error):
+    # codex는 stderr에 프롬프트를 그대로 내므로, 원문에 "login"이 있어도 로그인 문제로 보지 않는다
+    calls, replies = runs
+    replies.extend([("", 1, "user: please login to continue"), ("", login_code, "")])
+    with pytest.raises(error):
+        llm_cli.invoke("codex_cli", "gpt-6-luna", MESSAGES, Answer)
+    assert calls[1]["args"][1:] == ["login", "status"]
+
+
+def _prompt_input(*tool_names):
+    tools = [{"type": "function", "name": name} for name in tool_names]
+    items = [{"type": "message", "role": "user"}, {"type": "additional_tools", "tools": tools}]
+    return (json.dumps(items), 0, "")
+
+
+@pytest.mark.parametrize(
+    ("reply", "safe"),
+    [
+        (_prompt_input("exec", "spawn_agent"), True),
+        (_prompt_input("exec", "view_image"), False),  # 끈 도구가 다시 보이면 거부
+        (_prompt_input("shell_command"), False),
+        (("[]", 0, ""), False),  # 도구 목록을 못 찾으면 거부
+        (("error: Unknown feature flag goals", 2, ""), False),  # 기능 이름이 없어진 Codex
+        (("not json", 0, ""), False),
+        (('{"type": "additional_tools"}', 0, ""), False),
+    ],
+)
+def test_codex_tools_check_fails_closed(runs, reply, safe):
+    calls, replies = runs
+    replies.append(reply)
+
+    assert llm_cli.codex_tools_safe() is safe
+    args, env = calls[0]["args"], calls[0]["env"]
+    assert args == ["/opt/codex", "debug", "prompt-input", *llm_cli.CODEX_FEATURE_FLAGS, "ping"]
+    assert env["CODEX_HOME"] == calls[0]["cwd"]  # 사용자 설정 없이 빈 임시 홈에서 본다
 
 
 @pytest.mark.parametrize(("returncode", "ok"), [(0, True), (1, False)])

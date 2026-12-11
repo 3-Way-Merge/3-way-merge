@@ -15,6 +15,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from wiki import credentials, llm_cli, versions
 from wiki.credentials import (
     CHAT_MODELS,
+    CLI_PROVIDERS,
     EMBEDDINGS,
     KEY_PATTERN,
     OFFICIAL_URLS,
@@ -123,6 +124,10 @@ def connect_subscription(subscription: str) -> dict:
     provider = SUBSCRIPTIONS[subscription]
     if provider not in settings.LLM_SUBSCRIPTION_CLIS:
         raise ValidationError({"subscription": ["이 서버에서 켜지 않은 구독 요금제 연동입니다."]})
+    if provider == Provider.CODEX_CLI and not llm_cli.codex_tools_safe():
+        raise ValidationError(
+            {"subscription": ["설치된 Codex에서 도구를 안전하게 끌 수 없어 연결하지 않았습니다."]}
+        )
     llm_cli.check_login(provider)
 
     def change():
@@ -156,7 +161,7 @@ def select(main=None, light=None) -> dict:
             if choice is None:
                 continue
             row = rows.get(choice["provider"])
-            if row is None or choice["model"] not in _models(row):
+            if row is None or not _usable(row) or choice["model"] not in _models(row):
                 key = field.removesuffix("_model")
                 raise ValidationError({key: ["연결한 공급자의 모델 가운데에서 고르세요."]})
             for other in rows.values():
@@ -237,16 +242,22 @@ def _change(change) -> dict:
 
 
 def _fill_missing_choices() -> None:
-    """기본·라이트를 맡은 연결이 없으면 가장 먼저 연결한 공급자의 기본값으로 채운다."""
+    """기본·라이트를 맡은 연결이 없거나 쓸 수 없으면(꺼진 구독 CLI) 가장 먼저 연결한
+    쓸 수 있는 공급자의 기본값으로 넘긴다."""
     rows = list(LlmCredential.objects.select_for_update().order_by("created_at", "id"))
-    if not rows:
+    usable = [r for r in rows if _usable(r)]
+    if not usable:
         return
-    first = rows[0]
+    first = usable[0]
     main, light = credentials.default_models(first.provider, _models(first))
-    if not any(r.main_model for r in rows):
-        first.main_model = main
-    if not any(r.light_model for r in rows):
-        first.light_model = light
+    for field, default in (("main_model", main), ("light_model", light)):
+        holder = next((r for r in rows if getattr(r, field)), None)
+        if holder is not None and _usable(holder):
+            continue
+        if holder is not None:
+            setattr(holder, field, None)
+            holder.save(update_fields=[field, "updated_at"])
+        setattr(first, field, default)
     first.save(update_fields=["main_model", "light_model", "updated_at"])
 
 
@@ -257,6 +268,11 @@ def _reindex_until_stable() -> dict:
         summary = versions.reindex_all()
         if credentials.embedding_model() == model:
             return {**summary, "embedding_model": model}
+
+
+def _usable(row: LlmCredential) -> bool:
+    """운영자가 끈 구독 CLI 연결은 기본·라이트를 새로 맡지 않는다."""
+    return row.provider not in CLI_PROVIDERS or row.provider in settings.LLM_SUBSCRIPTION_CLIS
 
 
 def _models(row: LlmCredential) -> list[str]:
