@@ -127,10 +127,13 @@ FERNET_KEY = os.environ.get("FERNET_KEY", "")
 # LLM과 임베딩은 공급자가 달라(예: Anthropic · Google) 키를 따로 둔다
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+# 비우면 공급자 기본 주소. 사내 게이트웨이(예: SSAFY GMS)를 거칠 때만 채운다
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
 LLM_MODEL = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
 LLM_LIGHT_MODEL = os.environ.get("LLM_LIGHT_MODEL", "claude-haiku-5-5")
 EMBEDDING_PROVIDER = os.environ.get("EMBEDDING_PROVIDER", "google_genai")
 EMBEDDING_API_KEY = os.environ.get("EMBEDDING_API_KEY", "")
+EMBEDDING_BASE_URL = os.environ.get("EMBEDDING_BASE_URL", "")
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "gemini-embedding-2")
 EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
 

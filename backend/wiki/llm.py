@@ -31,11 +31,26 @@ UNAVAILABLE = (
 )
 
 
+def _gateway_options() -> dict:
+    """LLM_BASE_URL이 있으면 그 게이트웨이로 보낸다.
+
+    anthropic SDK 2.x는 키를 `Authorization: Bearer`로 보내는데, SSAFY GMS는 Anthropic 경로에서
+    `x-api-key` 헤더로만 키를 찾으므로 같은 키를 그 헤더에도 싣는다.
+    """
+    if not settings.LLM_BASE_URL:
+        return {}
+    options = {"base_url": settings.LLM_BASE_URL}
+    if settings.LLM_PROVIDER == "anthropic":
+        options["default_headers"] = {"x-api-key": settings.LLM_API_KEY}
+    return options
+
+
 def invoke_structured(messages: list[tuple[str, str]], schema: type[BaseModel]) -> BaseModel:
     model = init_chat_model(
         settings.LLM_MODEL,
         model_provider=settings.LLM_PROVIDER,
         api_key=settings.LLM_API_KEY,
+        **_gateway_options(),
     )
     try:
         # 공급자 네이티브 구조화 출력. Sonnet 5.5 등은 도구 강제(tool_choice)를 받지 않아
