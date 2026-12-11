@@ -47,19 +47,20 @@ EMBEDDINGS = {
     Provider.GEMINI: ("google_genai", "gemini-embedding-2"),
     Provider.GMS: ("google_genai", "gemini-embedding-2"),
 }
-PROVIDER_CHOICES = [choice.value for choice in Provider]
 _LANGCHAIN = {
     Provider.OPENAI: "openai",
     Provider.ANTHROPIC: "anthropic",
     Provider.GEMINI: "google_genai",
 }
-# 접두사로 확실한 것만 인식한다. 형식을 모르는 키(GMS 포함)는 provider를 받는다.
-# 잘못 인식해 키를 엉뚱한 호스트로 보내지 않기 위해서다
+# 키 접두사로 공급자를 정한다(사용자가 고르지 않음). 확실한 접두사만 받고 나머지는 거부한다.
+# 예전 형식 `sk-` OpenAI 키는 DeepSeek 같은 다른 서비스 키와 구분되지 않는다.
+# 잘못 인식해 키를 OpenAI로 보내지 않도록 받지 않는다
 _PREFIXES = [
     ("sk-ant-", Provider.ANTHROPIC),
     ("AIza", Provider.GEMINI),
     ("sk-proj-", Provider.OPENAI),
     ("sk-svcacct-", Provider.OPENAI),
+    ("S16", Provider.GMS),  # SSAFY GMS 키는 항상 S16으로 시작한다(팀 확인, 2026-12-11)
 ]
 # 출력 가능한 ASCII만 받는다. 줄바꿈 같은 제어 문자는 헤더 주입과,
 # 오류 문구에 키가 실려 새는 것을 막으려고 거부한다

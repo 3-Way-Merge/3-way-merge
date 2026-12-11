@@ -31,11 +31,13 @@ def _row(provider, chat_model, api_key="secret-key-0000000000"):
         ("AIzaSyAbc", "gemini"),
         ("sk-proj-abc", "openai"),
         ("sk-svcacct-abc", "openai"),
-        ("sk-legacy-or-gms", None),  # 접두사가 애매하면 추측하지 않는다
-        ("S16P01-team-key", None),
+        ("S16P01-team-key", "gms"),
+        ("sk-legacy-key", None),  # 예전 형식은 다른 서비스 키와 구분되지 않아 추측하지 않는다
+        ("sk-or-v1-abc", None),
+        ("gsk_groq", None),
     ],
 )
-def test_detect_provider_only_trusts_unambiguous_prefixes(key, provider):
+def test_detect_provider_only_trusts_known_prefixes(key, provider):
     assert credentials.detect_provider(key) == provider
 
 

@@ -10,7 +10,7 @@ from wiki.models import Job, LlmCredential
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 URL = "/api/llm-settings/"
 ANTHROPIC_KEY = "sk-ant-api03-user-key-000000000000abcd"
-GMS_KEY = "team-gms-key-0000000000wxyz"
+GMS_KEY = "S16P01-team-gms-key-000wxyz"
 BODY_KEYS = {
     "source",
     "provider",
@@ -64,10 +64,8 @@ def test_put_detects_anthropic_key_and_keeps_it_out_of_every_response(client):
     assert ANTHROPIC_KEY not in LlmCredential.objects.get().api_key_encrypted
 
 
-def test_put_gms_key_needs_provider_and_turns_on_embedding_with_reindex(client):
-    assert _put(client, {"api_key": GMS_KEY}).status_code == 400  # 형식으로 알 수 없으면 묻는다
-
-    body = _put(client, {"api_key": GMS_KEY, "provider": "gms"}).json()
+def test_put_gms_key_is_recognized_and_turns_on_embedding_with_reindex(client):
+    body = _put(client, {"api_key": GMS_KEY}).json()
 
     assert (body["provider"], body["chat_model"]) == ("gms", "claude-haiku-5-5")
     assert body["embedding_model"] == "gemini-embedding-2"
@@ -75,14 +73,24 @@ def test_put_gms_key_needs_provider_and_turns_on_embedding_with_reindex(client):
     assert "gpt-6-luna" in body["available_models"]
 
 
-def test_put_rejects_provider_that_contradicts_the_key_prefix(client):
-    response = _put(client, {"api_key": ANTHROPIC_KEY, "provider": "gms"})
-    assert response.status_code == 400 and "provider" in response.json()["detail"]
+@pytest.mark.parametrize(
+    "key", ["sk-legacy-openai-or-other-key-0000", "gsk_unknown_service_key_000"]
+)
+def test_put_rejects_keys_whose_provider_is_unknown(client, key):
+    response = _put(client, {"api_key": key})
+    assert response.status_code == 400 and "api_key" in response.json()["detail"]
+    assert key.encode() not in response.content and not LlmCredential.objects.exists()
+
+
+def test_put_ignores_a_provider_field(client):
+    # 공급자는 키 접두사로만 정한다. 화면이 provider를 보내도 키와 다른 곳으로 가지 않는다
+    body = _put(client, {"api_key": ANTHROPIC_KEY, "provider": "gms"}).json()
+    assert body["provider"] == "anthropic"
 
 
 @pytest.mark.parametrize("bad", ["bad key with spaces", "sk-ant-\nkey-000000", "short"])
 def test_put_rejects_malformed_key_without_echoing_it(client, bad):
-    response = _put(client, {"api_key": bad, "provider": "anthropic"})
+    response = _put(client, {"api_key": bad})
     assert response.status_code == 400 and bad.encode() not in response.content
 
 
@@ -93,7 +101,7 @@ def test_put_rejects_unknown_model_without_echoing_it(client):
 
 def test_second_registration_replaces_the_first(client):
     _put(client, {"api_key": ANTHROPIC_KEY})
-    _put(client, {"api_key": GMS_KEY, "provider": "gms"})
+    _put(client, {"api_key": GMS_KEY})
     assert LlmCredential.objects.get().provider == "gms"
 
 
@@ -110,7 +118,7 @@ def test_patch_changes_model_only_within_the_list(client):
 
 
 def test_delete_returns_to_server_default_and_reindexes_when_embedding_changes(client, settings):
-    _put(client, {"api_key": GMS_KEY, "provider": "gms"})
+    _put(client, {"api_key": GMS_KEY})
     settings.LLM_API_KEY = "server"
 
     body = client.delete(URL).json()

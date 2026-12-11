@@ -14,7 +14,6 @@ from rest_framework.views import APIView
 from config.authentication import HasInternalToken, InternalTokenRequired
 from wiki import llm_settings
 from wiki.compiler.service import load_sources, start_compile
-from wiki.credentials import PROVIDER_CHOICES
 from wiki.models import Job, Proposal, WikiCitation, WikiPage, WikiSchema, WikiVersion
 from wiki.services import save_user_edit, start_dreaming
 from wiki.versions import current_version
@@ -183,14 +182,8 @@ class DreamingRunView(APIView):
 
 class LlmSettingsRequestSerializer(serializers.Serializer):
     # 오류 문구에 입력값을 되돌려주지 않는다(키를 다른 칸에 잘못 붙여 넣어도 응답에 실리지 않게)
-    api_key = serializers.CharField(
-        write_only=True, required=False, allow_blank=True, max_length=512, default=""
-    )
-    provider = serializers.ChoiceField(
-        choices=PROVIDER_CHOICES,
-        required=False,
-        error_messages={"invalid_choice": "지원하지 않는 공급자입니다."},
-    )
+    # 공급자는 키 접두사로 정한다(wiki/credentials.py)
+    api_key = serializers.CharField(write_only=True, max_length=512)
     chat_model = serializers.CharField(required=False, max_length=100)
 
 

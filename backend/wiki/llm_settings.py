@@ -14,6 +14,11 @@ from wiki.jobs import start_job_once
 from wiki.locks import advisory_xact_lock
 from wiki.models import Job, LlmCredential
 
+UNSUPPORTED_KEY = (
+    "지원하지 않는 키 형식입니다. SSAFY GMS(S16), OpenAI(sk-proj-), Anthropic(sk-ant-), "
+    "Gemini(AIza) 키를 넣어 주세요."
+)
+
 
 def current(reindex_job_id=None) -> dict:
     """키 원문과 암호문은 어떤 응답에도 넣지 않는다. `key_hint`는 끝 4자다."""
@@ -40,8 +45,8 @@ def current(reindex_job_id=None) -> dict:
     }
 
 
-def register(api_key="", provider=None, chat_model=None) -> dict:
-    return _replace(_key_row(api_key, provider, chat_model))
+def register(api_key="", chat_model=None) -> dict:
+    return _replace(_key_row(api_key, chat_model))
 
 
 def select_model(chat_model: str) -> dict:
@@ -61,17 +66,10 @@ def remove() -> dict:
     return _replace(None)
 
 
-def _key_row(api_key, provider, chat_model) -> LlmCredential:
-    if not KEY_PATTERN.fullmatch(api_key):
-        raise ValidationError({"api_key": ["키 형식이 올바르지 않습니다."]})
-    detected = credentials.detect_provider(api_key)
-    if provider and detected and provider != detected:
-        raise ValidationError({"provider": ["키 형식이 고른 공급자와 다릅니다."]})
-    provider = provider or detected
-    if provider is None:
-        raise ValidationError(
-            {"provider": ["키 형식으로 공급자를 알 수 없습니다. 공급자를 지정하세요."]}
-        )
+def _key_row(api_key, chat_model) -> LlmCredential:
+    provider = credentials.detect_provider(api_key)
+    if not KEY_PATTERN.fullmatch(api_key) or provider is None:
+        raise ValidationError({"api_key": [UNSUPPORTED_KEY]})
     models = CHAT_MODELS[provider]
     if chat_model is not None and chat_model not in models:
         raise ValidationError({"chat_model": ["고를 수 없는 모델입니다."]})
