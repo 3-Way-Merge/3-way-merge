@@ -10,10 +10,7 @@ from wiki.models import LlmCredential
 @pytest.fixture
 def env(settings):
     settings.FERNET_KEY = Fernet.generate_key().decode()
-    settings.LLM_PROVIDER, settings.LLM_MODEL, settings.LLM_API_KEY = "anthropic", "m", "server"
-    settings.LLM_BASE_URL = ""
-    settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL = "google_genai", "gemini-embedding-2"
-    settings.EMBEDDING_API_KEY, settings.EMBEDDING_BASE_URL = "", ""
+    settings.LLM_API_KEY, settings.LLM_MODEL = "sk-ant-server-key", ""
     settings.EMBEDDING_DIM = 768
     return settings
 
@@ -42,14 +39,58 @@ def test_detect_provider_only_trusts_known_prefixes(key, provider):
 
 
 @pytest.mark.django_db
-def test_server_config_is_used_only_without_registration(env):
+@pytest.mark.parametrize(
+    ("server_key", "model", "chat", "embedding"),
+    [
+        # GMS 키 하나로 채팅은 GMS Anthropic 경로, 임베딩은 GMS Gemini 경로
+        (
+            "S16-server-key",
+            "",
+            ("anthropic", "claude-haiku-5-5", GMS_URLS["anthropic"]),
+            ("google_genai", "gemini-embedding-2", GMS_URLS["google_genai"]),
+        ),
+        (
+            "S16-server-key",
+            "gpt-6-luna",
+            ("openai", "gpt-6-luna", GMS_URLS["openai"]),
+            ("google_genai", "gemini-embedding-2", GMS_URLS["google_genai"]),
+        ),
+        (
+            "sk-ant-server-key",
+            "claude-sonnet-5-5",
+            ("anthropic", "claude-sonnet-5-5", OFFICIAL_URLS["anthropic"]),
+            None,
+        ),
+        # 그 공급자의 목록에 없는 LLM_MODEL은 무시하고 기본 모델을 쓴다
+        (
+            "AIza-server-key",
+            "claude-sonnet-5-5",
+            ("google_genai", "gemini-3.8-flash", OFFICIAL_URLS["google_genai"]),
+            ("google_genai", "gemini-embedding-2", OFFICIAL_URLS["google_genai"]),
+        ),
+    ],
+)
+def test_server_key_alone_decides_provider_route_and_embedding(
+    env, server_key, model, chat, embedding
+):
+    env.LLM_API_KEY, env.LLM_MODEL = server_key, model
     config = credentials.chat_config()
-    assert (config.provider, config.api_key, config.base_url) == (
-        "anthropic",
-        "server",
-        OFFICIAL_URLS["anthropic"],
-    )
-    assert credentials.embedding_config() is None  # 서버 임베딩 키가 없으면 키워드 검색
+    assert (config.provider, config.model, config.base_url) == chat
+    assert config.api_key == server_key
+    emb = credentials.embedding_config()
+    assert (emb and (emb.provider, emb.model, emb.base_url)) == embedding
+    assert credentials.embedding_model() == (embedding[1] if embedding else None)
+    if emb:
+        assert emb.api_key == server_key and emb.dimensions == 768
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("server_key", ["", "unknown-server-key"])
+def test_no_usable_key_refuses_chat_and_uses_keyword_search(env, server_key):
+    env.LLM_API_KEY = server_key
+    with pytest.raises(LlmKeyInvalid):
+        credentials.chat_config()
+    assert credentials.embedding_config() is None and credentials.chat_identity() == ("", "")
 
 
 @pytest.mark.django_db
@@ -82,8 +123,8 @@ def test_registered_key_routes_by_provider(env, provider, model, langchain, base
     ],
 )
 def test_registered_key_embedding_or_keyword_fallback(env, provider, expected):
-    # 등록 키로 임베딩을 못 만들면 서버 임베딩 키가 있어도 그쪽으로 넘어가지 않는다
-    env.EMBEDDING_API_KEY = "server-embedding-key"
+    # 등록 키로 임베딩을 못 만들면 서버 키(GMS)로 임베딩할 수 있어도 그쪽으로 넘어가지 않는다
+    env.LLM_API_KEY = "S16-server-key"
     _row(provider, "m")
     config = credentials.embedding_config()
     if expected is None:

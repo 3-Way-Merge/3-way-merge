@@ -26,8 +26,7 @@ BODY_KEYS = {
 def client(settings, db):
     settings.DEV_BYPASS_AUTH = True
     settings.FERNET_KEY = Fernet.generate_key().decode()
-    settings.LLM_PROVIDER, settings.LLM_MODEL, settings.LLM_API_KEY = "anthropic", "m", ""
-    settings.EMBEDDING_PROVIDER, settings.EMBEDDING_API_KEY = "google_genai", ""
+    settings.LLM_API_KEY, settings.LLM_MODEL = "", ""
     return APIClient()
 
 
@@ -119,7 +118,7 @@ def test_patch_changes_model_only_within_the_list(client):
 
 def test_delete_returns_to_server_default_and_reindexes_when_embedding_changes(client, settings):
     _put(client, {"api_key": GMS_KEY})
-    settings.LLM_API_KEY = "server"
+    settings.LLM_API_KEY = "sk-ant-server-key-0000000000"  # 서버 키는 임베딩이 없는 Anthropic
 
     body = client.delete(URL).json()
 

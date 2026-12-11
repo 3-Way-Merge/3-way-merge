@@ -1,11 +1,13 @@
-"""LLM·임베딩 연결 정보를 정한다: 사용자가 등록한 API 키(BYOK)가 우선이고, 없으면 서버 env.
+"""LLM·임베딩 연결 정보를 정한다: 사용자가 등록한 API 키(BYOK)가 우선이고, 없으면 서버 키(env).
+
+서버 키도 `LLM_API_KEY` 하나이고 등록 키와 같은 규칙(접두사 → 공급자·주소·임베딩)으로 해석한다.
 
 docs/SPEC.md §5, docs/adr/0002-byok-llm-keys.md. search_rag가 `embedding_config()`를
 읽으므로 이 모듈은 settings·wiki.models·wiki.errors만 import한다(search_rag.contracts를 끌어오는
 services·versions를 import하면 순환이 생긴다).
 
 두 출처를 필드 단위로 섞지 않는다. 등록 키가 있으면 주소·헤더·모델까지 모두 그 행에서 만들고,
-없으면 env만 쓴다.
+없으면 서버 키만 쓴다.
 """
 
 import re
@@ -122,68 +124,74 @@ def credential() -> LlmCredential | None:
     return LlmCredential.objects.first()
 
 
+def server_key() -> tuple[str, str, str] | None:
+    """서버 기본 키(env `LLM_API_KEY` 하나)를 (공급자, 키, 모델)로. 접두사를 모르는 키면 None.
+
+    등록 키와 같은 규칙이다. `LLM_MODEL`이 그 공급자의 목록에 없으면 목록의 기본 모델을 쓴다.
+    """
+    provider = detect_provider(settings.LLM_API_KEY)
+    if provider is None:
+        return None
+    models = CHAT_MODELS[provider]
+    model = settings.LLM_MODEL if settings.LLM_MODEL in models else models[0]
+    return provider, settings.LLM_API_KEY, model
+
+
 def chat_config() -> ModelConfig:
     row = credential()
-    if row is None:
-        return ModelConfig(
-            settings.LLM_PROVIDER,
-            settings.LLM_MODEL,
-            settings.LLM_API_KEY,
-            settings.LLM_BASE_URL or OFFICIAL_URLS.get(settings.LLM_PROVIDER, ""),
-        )
-    api_key = _decrypt(row)
-    if row.provider == Provider.GMS:
-        provider = gms_route(row.chat_model)
-        return ModelConfig(provider, row.chat_model, api_key, GMS_URLS[provider])
-    provider = _LANGCHAIN[row.provider]
-    return ModelConfig(provider, row.chat_model, api_key, OFFICIAL_URLS[provider])
+    if row is not None:
+        return _chat(row.provider, _decrypt(row), row.chat_model)
+    server = server_key()
+    if server is None:  # 등록 키도 서버 키도 없다
+        raise LlmKeyInvalid()
+    return _chat(*server)
 
 
 def chat_identity() -> tuple[str, str]:
     """Job 중복 판단용 (공급자, 모델). 키·주소는 넣지 않는다(SPEC §5 input_hash 규칙)."""
     row = credential()
-    return (
-        (settings.LLM_PROVIDER, settings.LLM_MODEL)
-        if row is None
-        else (row.provider, row.chat_model)
-    )
+    if row is not None:
+        return row.provider, row.chat_model
+    server = server_key()
+    return (server[0], server[2]) if server else ("", "")
 
 
 def embedding_config() -> ModelConfig | None:
     """None이면 임베딩 없이 키워드 검색으로 간다.
 
-    등록 키로 임베딩을 만들 수 없으면 서버 env 키로 넘어가지 않는다.
-    자기 키를 등록한 사용자의 노트를
-    서버 공급자로 보내지 않기 위해서다.
+    쓰고 있는 키(등록 키, 없으면 서버 키)의 공급자에 임베딩 모델이 없으면 None이다.
+    등록 키로 임베딩을 만들 수 없을 때 서버 키로 넘어가지 않는다.
+    자기 키를 등록한 사용자의 노트를 서버 공급자로 보내지 않기 위해서다.
     """
     row = credential()
-    if row is None:
-        provider = settings.EMBEDDING_PROVIDER
-        if provider in OFFICIAL_URLS and not settings.EMBEDDING_API_KEY:
-            return None
-        base_url = settings.EMBEDDING_BASE_URL or OFFICIAL_URLS.get(provider, "")
-        return ModelConfig(
-            provider,
-            settings.EMBEDDING_MODEL,
-            settings.EMBEDDING_API_KEY,
-            base_url,
-            settings.EMBEDDING_DIM,
-        )
-    if row.provider not in EMBEDDINGS:
+    if row is not None:
+        provider = row.provider
+    else:
+        server = server_key()
+        provider = server[0] if server else None
+    if provider not in EMBEDDINGS:
         return None
-    provider, model = EMBEDDINGS[row.provider]
-    urls = GMS_URLS if row.provider == Provider.GMS else OFFICIAL_URLS
-    return ModelConfig(provider, model, _decrypt(row), urls[provider], settings.EMBEDDING_DIM)
+    api_key = _decrypt(row) if row is not None else settings.LLM_API_KEY
+    langchain_provider, model = EMBEDDINGS[provider]
+    urls = GMS_URLS if provider == Provider.GMS else OFFICIAL_URLS
+    return ModelConfig(
+        langchain_provider, model, api_key, urls[langchain_provider], settings.EMBEDDING_DIM
+    )
 
 
 def embedding_model() -> str | None:
     """지금 색인에 쓰는 임베딩 모델 이름. 바뀌면 전체 재색인한다. 키를 복호화하지 않는다."""
     row = credential()
-    if row is None:
-        provider = settings.EMBEDDING_PROVIDER
-        usable = provider not in OFFICIAL_URLS or settings.EMBEDDING_API_KEY
-        return settings.EMBEDDING_MODEL if usable else None
-    return EMBEDDINGS[row.provider][1] if row.provider in EMBEDDINGS else None
+    provider = row.provider if row is not None else detect_provider(settings.LLM_API_KEY)
+    return EMBEDDINGS[provider][1] if provider in EMBEDDINGS else None
+
+
+def _chat(provider: str, api_key: str, model: str) -> ModelConfig:
+    if provider == Provider.GMS:
+        langchain_provider = gms_route(model)
+        return ModelConfig(langchain_provider, model, api_key, GMS_URLS[langchain_provider])
+    langchain_provider = _LANGCHAIN[provider]
+    return ModelConfig(langchain_provider, model, api_key, OFFICIAL_URLS[langchain_provider])
 
 
 def _fernet() -> Fernet:
