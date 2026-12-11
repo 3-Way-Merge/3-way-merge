@@ -183,6 +183,11 @@ KOREAN_HTML = (
         ("<meta charset='euc-kr'>", "text/html; charset=euc-kr", "utf-8-sig"),
         # meta의 utf-16 선언은 UTF-8로 본다(meta를 ASCII로 읽었으니 UTF-16일 수 없다)
         ("<meta charset='utf-16'>", "text/html", "utf-8"),
+        # 모르는 라벨은 브라우저처럼 무시하고 다음 단서(meta, 그다음 UTF-8)로 넘어간다
+        ("<meta charset='euc-kr'>", "text/html; charset=utf8mb4", "cp949"),
+        ("", "text/html; charset=undefined", "utf-8"),
+        ("", "text/html; charset=base64", "utf-8"),
+        ("<meta charset='utf8mb4'>", "text/html", "utf-8"),
     ],
 )
 def test_extract_url_source_decodes_with_declared_charset(meta, content_type, encoding):
@@ -202,6 +207,21 @@ def test_extract_url_source_reads_latin1_label_as_windows_1252():
     )
 
     assert draft.body_md == "\u201csmart\u201d caf\u00e9"
+
+
+@pytest.mark.parametrize("fffd", ["\ufffd", "&#xFFFD;", "&#0;"])
+def test_extract_url_source_keeps_replacement_char_of_a_page_read_without_loss(fffd):
+    # 원문에 원래 있던 U+FFFD는 인코딩 오류가 아니다. 사용자가 준 제목도 따지지 않는다
+    body = f"<p>깨진 글자 예: {fffd} 표시</p>".encode()
+
+    draft = extract_url_source(
+        url="https://example.com/ko",
+        title="제목 \ufffd",
+        fetcher=_fetched(body, "text/html; charset=utf-8"),
+    )
+
+    assert draft.body_md == "깨진 글자 예: \ufffd 표시"
+    assert draft.title == "제목 \ufffd"
 
 
 def test_extract_url_source_ignores_bad_bytes_in_dropped_regions():

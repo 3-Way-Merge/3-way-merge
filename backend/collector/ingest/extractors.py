@@ -106,29 +106,42 @@ def _own_text(element: Tag) -> str:
     return " ".join(" ".join(own).split())
 
 
-def _decode_body(resource: FetchedResource, *, is_html: bool) -> str:
-    """BOM, 응답 헤더, (HTML이면) meta 순으로 정한 charset으로 읽고, 선언이 없으면 UTF-8로 읽는다.
+def _text_codec(label: str | None) -> str | None:
+    """charset 라벨을 글자용 코덱 이름으로 바꾼다. 모르는 라벨은 브라우저처럼 무시한다(None)."""
+    if not label:
+        return None
+    try:
+        name = codecs.lookup(label).name
+        # 빈 바이트는 검사를 건너뛰므로 NUL로 시험한다: base64 같은 비글자 코덱은 LookupError,
+        # 'undefined' 코덱은 UnicodeError(ValueError)를 낸다
+        b"\0\0\0\0".decode(name)
+    except (LookupError, ValueError):  # ValueError는 NUL이 든 라벨에서도 난다
+        return None
+    return name
 
-    읽을 수 없는 바이트는 대체 문자(U+FFFD)로 남긴다. 추출해 버리는 영역(script 등)의 잡음 때문에
-    페이지 전체를 거부하지 않고, 남긴 글에 대체 문자가 있을 때만 `extract_url_source`가 거부한다.
+
+def _decode_body(resource: FetchedResource, *, is_html: bool) -> tuple[str, bool]:
+    """BOM, 응답 헤더, (HTML이면) meta 순으로 정한 charset으로 읽고, 정하지 못하면 UTF-8로 읽는다.
+
+    (글, 손실 여부)를 돌려준다. 읽을 수 없는 바이트는 대체 문자(U+FFFD)로 남긴다. 추출해 버리는
+    영역(script 등)의 잡음 때문에 페이지 전체를 거부하지 않도록, 거부는 남긴 글을 보고 정한다.
     """
     content = resource.content
     header = email.message.Message()
     header["content-type"] = resource.content_type
+    codec = next((name for bom, name in _BOM_CODECS if content.startswith(bom)), None)
+    codec = codec or _text_codec(header.get_content_charset())
+    if codec is None and is_html:
+        codec = _text_codec(EncodingDetector.find_declared_encoding(content, is_html=True))
+        # meta를 ASCII로 읽어 낸 문서는 UTF-16일 수 없으므로 UTF-8로 본다(WHATWG)
+        if codec in ("utf-16", "utf-16-le", "utf-16-be"):
+            codec = "utf-8"
+    codec = codec or "utf-8"
+    codec = _SUPERSET_CODECS.get(codec, codec)
     try:
-        codec = next((name for bom, name in _BOM_CODECS if content.startswith(bom)), None)
-        if codec is None and (charset := header.get_content_charset()):
-            codec = codecs.lookup(charset).name
-        if codec is None and is_html:
-            charset = EncodingDetector.find_declared_encoding(content, is_html=True)
-            codec = codecs.lookup(charset).name if charset else None
-            # meta를 ASCII로 읽어 낸 문서는 UTF-16일 수 없으므로 UTF-8로 본다(WHATWG)
-            if codec in ("utf-16", "utf-16-le", "utf-16-be"):
-                codec = "utf-8"
-        codec = codec or "utf-8"
-        return content.decode(_SUPERSET_CODECS.get(codec, codec), errors="replace")
-    except (LookupError, ValueError) as exc:  # ValueError: 'undefined' codec, NUL이 든 라벨
-        raise InvalidSourceInputError("원문의 문자 인코딩을 해석할 수 없습니다.") from exc
+        return content.decode(codec), False
+    except UnicodeDecodeError:
+        return content.decode(codec, errors="replace"), True
 
 
 def _extract_html_title_and_blocks(html_text: str) -> tuple[str | None, list[str]]:
@@ -216,7 +229,7 @@ def extract_url_source(
             original_url=normalized_url,
         )
 
-    decoded = _decode_body(resource, is_html=mime != "text/plain")
+    decoded, lossy = _decode_body(resource, is_html=mime != "text/plain")
     if mime == "text/plain":
         normalized_body = normalize_newlines(decoded)
         extracted_title = (title or "").strip() or normalized_url
@@ -224,19 +237,22 @@ def extract_url_source(
         if not chunks:
             raise InvalidSourceInputError("URL에서 추출할 수 있는 텍스트가 없습니다.")
         body_md = normalized_body
+        decoded_kept = body_md
     else:
         html_title, blocks = _extract_html_title_and_blocks(decoded)
         if not blocks:
             raise InvalidSourceInputError("URL에서 추출할 수 있는 본문이 없습니다.")
         extracted_title = (title or "").strip() or html_title or normalized_url
         body_md = normalize_newlines("\n\n".join(blocks))
+        decoded_kept = body_md if (title or "").strip() else f"{body_md}{html_title or ''}"
         chunks = tuple(
             ChunkDraft(locator=f"p{ordinal}", body_text=block, ordinal=ordinal)
             for ordinal, block in enumerate(blocks, start=1)
         )
 
-    # 남긴 글에 대체 문자가 있으면 charset을 잘못 읽은 것이다. 깨진 글은 저장하지 않는다
-    if "\ufffd" in body_md or "\ufffd" in extracted_title:
+    # 읽지 못한 바이트가 원문에서 가져와 남길 글에 들어갔으면 깨진 글이므로 저장하지 않는다.
+    # 손실 없이 읽은 페이지의 U+FFFD(문자 그대로·&#xFFFD;)와 사용자가 준 제목은 따지지 않는다
+    if lossy and "\ufffd" in decoded_kept:
         raise InvalidSourceInputError("원문의 문자 인코딩을 해석할 수 없습니다.")
 
     content_hash = compute_content_hash(body_md)
