@@ -61,9 +61,6 @@ def _client_options(config: ModelConfig) -> dict:
         options["base_url"] = config.base_url
     if config.provider == "anthropic" and config.base_url not in ("", OFFICIAL_URLS["anthropic"]):
         options["http_client"] = anthropic.DefaultHttpxClient(headers={"x-api-key": config.api_key})
-    if config.proxy:
-        # 허용 origin만 등록받으므로, 그 밖의 호스트로 리다이렉트되어 노트가 넘어가지 않게 한다
-        options["http_client"] = openai.DefaultHttpxClient(follow_redirects=False)
     return options
 
 

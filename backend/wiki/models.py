@@ -149,7 +149,7 @@ class Job(models.Model):
 
 
 class LlmCredential(models.Model):
-    """사용자가 등록한 LLM 연결 정보 (BYOK·구독 프록시, docs/DB_SPEC.md §13).
+    """사용자가 등록한 LLM API 키 (BYOK, docs/DB_SPEC.md §13).
 
     단일 사용자 MVP라 행은 최대 1개다. 키 원문은 저장하지 않고 Fernet 암호문만 둔다.
     """
@@ -159,15 +159,12 @@ class LlmCredential(models.Model):
         ANTHROPIC = "anthropic", "anthropic"
         GEMINI = "gemini", "gemini"
         GMS = "gms", "gms"
-        OPENAI_COMPATIBLE = "openai_compatible", "openai_compatible"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     provider = models.CharField(max_length=24, choices=Provider.choices)
-    api_key_encrypted = models.TextField(null=True, blank=True)
+    api_key_encrypted = models.TextField()
     key_hint = models.CharField(max_length=4, null=True, blank=True)
-    base_url = models.CharField(max_length=200, null=True, blank=True)
     chat_model = models.CharField(max_length=100)
-    proxy_models = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -6,8 +6,6 @@ from wiki.credentials import GMS_URLS, OFFICIAL_URLS, ModelConfig
 from wiki.errors import LlmKeyInvalid
 from wiki.models import LlmCredential
 
-PROXY_ORIGIN = "http://host.docker.internal:8317"
-
 
 @pytest.fixture
 def env(settings):
@@ -17,14 +15,12 @@ def env(settings):
     settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL = "google_genai", "gemini-embedding-2"
     settings.EMBEDDING_API_KEY, settings.EMBEDDING_BASE_URL = "", ""
     settings.EMBEDDING_DIM = 768
-    settings.LLM_PROXY_ALLOWED_ORIGINS = [PROXY_ORIGIN]
     return settings
 
 
-def _row(provider, chat_model, api_key="secret-key-0000000000", **fields):
-    encrypted = credentials.encrypt(api_key) if api_key else None
+def _row(provider, chat_model, api_key="secret-key-0000000000"):
     return LlmCredential.objects.create(
-        provider=provider, api_key_encrypted=encrypted, chat_model=chat_model, **fields
+        provider=provider, api_key_encrypted=credentials.encrypt(api_key), chat_model=chat_model
     )
 
 
@@ -41,32 +37,6 @@ def _row(provider, chat_model, api_key="secret-key-0000000000", **fields):
 )
 def test_detect_provider_only_trusts_unambiguous_prefixes(key, provider):
     assert credentials.detect_provider(key) == provider
-
-
-@pytest.mark.parametrize(
-    ("url", "expected"),
-    [
-        (PROXY_ORIGIN, PROXY_ORIGIN + "/v1"),
-        (PROXY_ORIGIN + "/v1/", PROXY_ORIGIN + "/v1"),
-        ("HTTP://Host.Docker.Internal:8317/v1", PROXY_ORIGIN + "/v1"),
-        ("http://host.docker.internal:9200/v1", None),  # 같은 호스트의 다른 포트(ES)는 막는다
-        ("http://host.docker.internal/v1", None),
-        (PROXY_ORIGIN + "/wiki_sections/_doc", None),
-        (PROXY_ORIGIN + "/v1?x=", None),
-        (PROXY_ORIGIN + "/v1#f", None),
-        ("http://user:pw@host.docker.internal:8317/v1", None),
-        ("file:///etc/passwd", None),
-        ("http://host.docker.internal:99999/v1", None),
-        ("http://169.254.169.254:80/v1", None),
-    ],
-)
-def test_proxy_base_url_allows_exact_origin_only(env, url, expected):
-    assert credentials.proxy_base_url(url) == expected
-
-
-def test_proxy_is_off_when_allowlist_is_empty(env):
-    env.LLM_PROXY_ALLOWED_ORIGINS = []
-    assert credentials.proxy_base_url(PROXY_ORIGIN) is None
 
 
 @pytest.mark.django_db
@@ -107,14 +77,12 @@ def test_registered_key_routes_by_provider(env, provider, model, langchain, base
         ("gemini", ("google_genai", "gemini-embedding-2", OFFICIAL_URLS["google_genai"])),
         ("gms", ("google_genai", "gemini-embedding-2", GMS_URLS["google_genai"])),
         ("anthropic", None),
-        ("openai_compatible", None),
     ],
 )
 def test_registered_key_embedding_or_keyword_fallback(env, provider, expected):
     # 등록 키로 임베딩을 못 만들면 서버 임베딩 키가 있어도 그쪽으로 넘어가지 않는다
     env.EMBEDDING_API_KEY = "server-embedding-key"
-    fields = {"base_url": PROXY_ORIGIN + "/v1"} if provider == "openai_compatible" else {}
-    _row(provider, "m", **fields)
+    _row(provider, "m")
     config = credentials.embedding_config()
     if expected is None:
         assert config is None and credentials.embedding_model() is None
@@ -133,26 +101,6 @@ def test_embedding_kwargs_use_each_providers_dimension_argument():
     assert openai_kwargs["dimensions"] == 768 and "output_dimensionality" not in openai_kwargs
     assert openai_kwargs["check_embedding_ctx_length"] is False
     assert google_kwargs["output_dimensionality"] == 768 and "dimensions" not in google_kwargs
-
-
-@pytest.mark.django_db
-def test_proxy_without_key_sends_placeholder_not_server_key(env):
-    _row("openai_compatible", "gpt-6-sol", api_key="", base_url=PROXY_ORIGIN + "/v1")
-    config = credentials.chat_config()
-    assert (config.provider, config.base_url, config.proxy) == (
-        "openai",
-        PROXY_ORIGIN + "/v1",
-        True,
-    )
-    assert config.api_key == "unused"
-
-
-@pytest.mark.django_db
-def test_proxy_removed_from_allowlist_after_registration_is_refused(env):
-    _row("openai_compatible", "gpt-6-sol", base_url=PROXY_ORIGIN + "/v1")
-    env.LLM_PROXY_ALLOWED_ORIGINS = []
-    with pytest.raises(LlmKeyInvalid):
-        credentials.chat_config()
 
 
 @pytest.mark.django_db

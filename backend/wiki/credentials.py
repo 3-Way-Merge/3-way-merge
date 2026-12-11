@@ -1,6 +1,6 @@
-"""LLM·임베딩 연결 정보를 정한다: 사용자가 등록한 키(BYOK·구독 프록시)가 우선이고, 없으면 서버 env.
+"""LLM·임베딩 연결 정보를 정한다: 사용자가 등록한 API 키(BYOK)가 우선이고, 없으면 서버 env.
 
-docs/SPEC.md §5, docs/adr/0002-byok-and-subscription-proxy.md. search_rag가 `embedding_config()`를
+docs/SPEC.md §5, docs/adr/0002-byok-llm-keys.md. search_rag가 `embedding_config()`를
 읽으므로 이 모듈은 settings·wiki.models·wiki.errors만 import한다(search_rag.contracts를 끌어오는
 services·versions를 import하면 순환이 생긴다).
 
@@ -10,7 +10,6 @@ services·versions를 import하면 순환이 생긴다).
 
 import re
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
@@ -74,7 +73,6 @@ class ModelConfig:
     api_key: str = field(repr=False)
     base_url: str = ""  # 비어 있으면 넘기지 않는다 (env에 알 수 없는 공급자를 적었을 때만)
     dimensions: int | None = None  # 임베딩만
-    proxy: bool = False  # 사용자 지정 OpenAI 호환 주소: 리다이렉트를 따르지 않는다
 
     def embedding_kwargs(self) -> dict:
         """`init_embeddings(**kwargs)`에 그대로 넘길 값.
@@ -115,30 +113,6 @@ def gms_route(model: str) -> str:
     raise LlmKeyInvalid()
 
 
-def proxy_base_url(base_url: str) -> str | None:
-    """허용 origin(scheme://host:port 정확 일치)이고 경로가 ''·'/v1'이면 `<origin>/v1`.
-
-    아니면 None이다(SSRF 방지).
-    """
-    try:
-        parts = urlsplit(base_url.strip())
-        _ = parts.port  # 잘못된 포트는 여기서 ValueError
-    except ValueError:
-        return None
-    origin = f"{parts.scheme}://{parts.netloc}".lower()
-    allowed = {o.strip().rstrip("/").lower() for o in settings.LLM_PROXY_ALLOWED_ORIGINS}
-    if (
-        parts.scheme not in ("http", "https")
-        or parts.username is not None
-        or parts.query
-        or parts.fragment
-        or parts.path.rstrip("/") not in ("", "/v1")
-        or origin not in allowed
-    ):
-        return None
-    return f"{origin}/v1"
-
-
 def encrypt(api_key: str) -> str:
     return _fernet().encrypt(api_key.encode()).decode()
 
@@ -157,13 +131,6 @@ def chat_config() -> ModelConfig:
             settings.LLM_BASE_URL or OFFICIAL_URLS.get(settings.LLM_PROVIDER, ""),
         )
     api_key = _decrypt(row)
-    if row.provider == Provider.OPENAI_COMPATIBLE:
-        base_url = proxy_base_url(row.base_url or "")
-        if base_url is None:  # 등록 뒤 허용 목록에서 빠졌다
-            raise LlmKeyInvalid()
-        # 키가 없는 프록시도 자리표시 값을 넘긴다.
-        # 비우면 SDK가 env의 OPENAI_API_KEY를 그 주소로 보낸다
-        return ModelConfig("openai", row.chat_model, api_key or "unused", base_url, proxy=True)
     if row.provider == Provider.GMS:
         provider = gms_route(row.chat_model)
         return ModelConfig(provider, row.chat_model, api_key, GMS_URLS[provider])
