@@ -178,6 +178,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
   - `embedding` (`dense_vector`, dims=`EMBEDDING_DIM`, similarity=`cosine`)
   - `citations` (`object` 배열: `source_chunk_id`, `quote_text`, `original_url`, `collected_at`)
 - `search_wiki`의 반환 항목은 이 필드명을 그대로 씁니다(`backend/search_rag/contracts.py`).
+- 이 설계(위키 섹션 대상 하이브리드, 임베딩은 보조)를 고른 이유, 검토한 대안, 보류 판정 보완안과 평가 설계는 `docs/adr/0001-wiki-retrieval-design.md`에 있습니다.
 
 ---
 

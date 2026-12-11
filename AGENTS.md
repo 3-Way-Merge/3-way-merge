@@ -26,6 +26,7 @@
 | `docs/PLAN.md` | 전체 마일스톤(§1), 역할별 Day 1·MVP 1~3 계획(§2), 통합 체크포인트 시나리오 12/11·12/16·12/18(§3), Non-Goals와 Plan B 컷라인(§4), Post-MVP 확장 계획(§5) | 범위·일정·우선순위를 판단할 때 |
 | `README.md` 1절 + `docs/proposal/` | 서비스 기획서(교육 과정 산출물): 서비스 개요·기능과 화면·데이터 설계·데이터 처리와 구성·API 명세·구현 계획과 결정 기록, 화면 와이어프레임. 데이터 소스 샘플 확인 결과 포함 | 기획 의도, 화면 값의 출처, 데이터 계보, 결정 기록을 확인할 때. 필드명·상태 코드·테이블은 위 명세가 우선합니다 |
 | `docs/CONVENTIONS.md` | Git 브랜치·커밋·PR 리뷰 규칙(§1), Python·Vue 코드 스타일(§2), URL·JSON 네이밍, `202` 응답·에러 응답 포맷과 에러 코드(§3) | PR을 만들거나 응답·에러 형식을 설계할 때 |
+| `docs/adr/` | 설계 결정 기록(ADR). `0001-wiki-retrieval-design.md`: 위키 검색을 컴파일된 위키 섹션 대상 하이브리드로 두고 임베딩은 보조로 쓰는 결정, 검토한 대안·근거·보류 판정 보완안·10문항 평가 설계 | `search_rag`(검색·재색인·RAG 챗봇·임베딩)나 검색 평가를 구현하거나 바꾸기 전에 |
 | `docs/contracts/` | Day 1 계약 산출물: `api_examples.json`(API 요청/응답 예시), `es_wiki_sections_mapping.json`(ES 매핑), `function_signatures.md`(공용 함수 입출력). 목록은 `README.md` | 프론트 Mock·ES 매핑을 다룰 때. 필요한 파일이 없으면 `docs/SPEC.md` §6~7과 `backend/search_rag/contracts.py`를 기준으로 삼습니다 |
 | `docs/LLM_Wiki_프로젝트산출물_12월20일계획_v2.xlsx` | 위 마크다운의 원본 엑셀 산출물 | 읽지 않습니다. 엑셀을 직접 파싱하지 말고 위 마크다운을 읽습니다 |
 
