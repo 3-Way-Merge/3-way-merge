@@ -30,7 +30,7 @@
 | **FR-18** | MVP 2 | P0 | 하이브리드 검색 모듈 | Nori + kNN 결합 공용 함수 `search_wiki(query, top_k, mode)` (연동 전 DB `icontains` Mock 사용) | Dreaming과 RAG 챗봇이 동일 `search_wiki`로 상위 섹션 조회 |
 | **FR-19** | MVP 2 | P0 | 출처 기반 RAG 챗봇 | 우측 패널 질문 답변 + 유사도 임계값 미만 보류 안내 + 위키 섹션/원문 출처 JSON 반환 | 출처 클릭 시 위키 섹션 이동 및 근거 부족 질문 보류 확인 |
 | **FR-20** | MVP 3 | P0 | 검색 평가 및 HTTPS 실서버 배포 | 10문항 키워드·벡터·하이브리드 Hit@3/지연 비교 + 8GB HTTPS 배포·메모리 제한·DB 백업 | 실서버 HTTPS 전체 시연 통과 및 10문항 비교표 실측 기록 |
-| **FR-21** | MVP 2 | P1 | LLM 키 직접 등록(BYOK)·모델 선택 | 사용자가 API 키 하나를 등록하면 공급자(OpenAI·Anthropic·Gemini·SSAFY GMS)를 인식하고, 그 키로 임베딩까지 되면 임베딩에도 씀(안 되면 키워드 검색). 공급자별 목록에서 채팅 모델 선택, 키는 Fernet 암호문으로만 저장 (§5, §7.2, ADR 0002) | 키 등록 → 모델 선택 → 컴파일이 그 키·모델로 실행. 키 원문은 응답·로그·Job·DB 평문 어디에도 없음. 설정 화면이 생기기 전까지 등록 경로는 `/api/docs/` |
+| **FR-21** | MVP 2 | P1 | LLM 키 직접 등록(BYOK)·모델 선택 | 사용자가 API 키 하나를 등록하면 공급자(OpenAI·Anthropic·Gemini·SSAFY GMS)를 인식하고, 그 키로 임베딩까지 되면 임베딩에도 씀(안 되면 키워드 검색). 공급자별 목록에서 채팅 모델 선택, 키는 Fernet 암호문으로만 저장. 구독 요금제(Claude·Codex)는 서버의 공식 CLI를 감싸서 씀(운영자가 켤 때만, 임베딩 없음) (§5, §7.2, ADR 0002·0003) | 키 등록 → 모델 선택 → 컴파일이 그 키·모델로 실행. 키 원문은 응답·로그·Job·DB 평문 어디에도 없음. 설정 화면이 생기기 전까지 등록 경로는 `/api/docs/` |
 
 ---
 
@@ -130,6 +130,7 @@
     - 주소는 늘 명시합니다(공식 주소 또는 GMS 경로). 비우면 SDK가 `OPENAI_BASE_URL`·`ANTHROPIC_BASE_URL` 같은 env를 읽어 키가 다른 곳으로 갈 수 있습니다.
     - **실행 중 오류**: 공급자가 키·권한·모델을 거부하면(401·403·404) `400 LLM_KEY_INVALID`로 바꿉니다(Job이면 실패 사유). 등록 키를 복호화하지 못하면(예: `FERNET_KEY` 교체) 서버 키로 넘어가지 않고 같은 오류를 내며, 사용자는 키를 다시 등록합니다. `FERNET_KEY`가 없거나 형식이 틀리면 등록이 `500`입니다. 연결 실패·요청 한도·5xx는 그대로 `503`입니다.
     - **구조화 출력**: 기본은 공급자 네이티브 구조화 출력(`method="json_schema"`)입니다. 모델 프로필이 구조화 출력을 지원하지 않는다고 하면(설치된 langchain-anthropic에서는 `claude-haiku-5-5`) 도구 호출(`function_calling`)로 받습니다. Haiku 5.5가 이 경로로 통과하는지는 첫 실제 호출로 확인합니다 [미확인].
+    - **구독 요금제(CLI 래퍼, ADR 0003)**: 공급자 `claude_cli`·`codex_cli`는 키 없이 등록하고, 백엔드가 서버에 설치·로그인된 공식 CLI(`claude -p`, `codex exec`)를 서브프로세스로 실행합니다. 운영자가 `LLM_SUBSCRIPTION_CLIS`에 적은 것만 켜지고 기본은 꺼짐입니다(운영 서버에서는 끔: 여러 사용자에게 한 사람의 구독을 중계하는 것은 Anthropic 약관과 충돌). 등록할 때 `claude auth status`·`codex login status`로 로그인만 확인합니다. 실행은 도구·사용자 설정을 모두 끄고(`--tools ""`·`--safe-mode`, Codex는 읽기 전용 샌드박스와 `--disable=shell_tool` 등), 빈 임시 디렉터리에서, 허용 목록의 환경변수만 넘겨 합니다(서버 비밀과 `ANTHROPIC_API_KEY`를 넘기지 않음). 임베딩이 없으므로 검색은 키워드 경로입니다. 로그인 문제는 `LLM_KEY_INVALID`, 사용량 한도·시간 초과(600초)는 `503`입니다. 모델은 `claude_cli`가 `claude-haiku-5-5`·`claude-sonnet-5-5`·`claude-opus-5-5`, `codex_cli`가 `gpt-6-luna`·`gpt-6-sol`([미확인])입니다.
     - 서버에서 LangSmith 추적(`LANGSMITH_TRACING` 등)을 켜지 않습니다. 모델 객체와 프롬프트(개인 필기)가 외부 서비스로 올라갑니다.
   - 메인 LLM (컴파일·Dreaming·RAG 답변): `LLM_MODEL` 1종 (기본 `claude-sonnet-5-5`). 등록 키가 없을 때만 씁니다.
   - 경량 LLM (토픽 신규성 필터·개발 테스트): `LLM_LIGHT_MODEL` 1종 (기본 `claude-haiku-5-5`). 등록 키가 있으면 경량 호출도 등록한 `chat_model`을 씁니다(T22).
@@ -225,7 +226,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 | `POST` | `/api/schemas/chat/` | LLM 대화형 커스텀 스키마 생성·수정 | MVP 2. 요청 `{schema_id?, message}`. 턴마다 `mode=chat` 행을 새로 만들고 기준 스키마는 바꾸지 않음. `schema_id`가 있으면 그 이름으로 revision + 1, 없으면 LLM이 지은 이름. LLM 규칙이 2회 연속 §8.3을 어기면 `502 LLM_OUTPUT_INVALID` |
 | `POST` | `/api/wiki/compile/` | 선택 원문 + 스키마 기반 비동기 컴파일 시작 | `202` + `job_id`. 같은 입력(스키마·원문 최신 버전·모델)의 Job이 대기·실행 중이면 그 `job_id`를 돌려줌. 없는 스키마·청크 없는 원문은 `400` |
 | `GET` | `/api/jobs/{job_id}/` | 비동기 작업 상태 및 `result_summary` 폴링 | 2~3초 간격. 사용자 인증 또는 `X-Internal-Token`(DAG용) |
-| `GET/PUT/PATCH/DELETE` | `/api/llm-settings/` | LLM 키 등록(BYOK)·모델 선택·해제 (FR-21) | 사용자 인증만(내부 토큰 불가). `PUT {api_key, provider?, chat_model?}`, `PATCH {chat_model}`. 응답은 `source`(`user`·`server`·`none`)·`provider`·`key_hint`·`chat_model`·`embedding_model`·`available_models`·`reindex_job_id`이고 키 원문·암호문은 없음. `key_hint`는 16자 이상 키의 끝 4자. 외부 호출이 없어 동기 `200`이며, 임베딩 모델이 바뀌면 `reindex` Job을 시작하고 그 id를 `reindex_job_id`에 담음. 형식 오류·공급자 불일치·목록 밖 모델은 `400 INVALID`, 등록 키 없이 `PATCH`는 `404` |
+| `GET/PUT/PATCH/DELETE` | `/api/llm-settings/` | LLM 키 등록(BYOK)·모델 선택·해제 (FR-21) | 사용자 인증만(내부 토큰 불가). `PUT {api_key, provider?, chat_model?}`(구독 CLI는 `{provider: "claude_cli" | "codex_cli", chat_model?}`, 키를 보내면 `400`), `PATCH {chat_model}`. 응답은 `source`(`user`·`server`·`none`)·`provider`·`key_hint`·`chat_model`·`embedding_model`·`available_models`·`reindex_job_id`이고 키 원문·암호문은 없음. `key_hint`는 16자 이상 키의 끝 4자. 외부 호출이 없어(구독 CLI는 로그인 상태 확인만, 15초 제한) 동기 `200`이며, 임베딩 모델이 바뀌면 `reindex` Job을 시작하고 그 id를 `reindex_job_id`에 담음. 형식 오류·공급자 불일치·목록 밖 모델은 `400 INVALID`, 등록 키 없이 `PATCH`는 `404` |
 | `GET` | `/api/wiki/pages/` | 위키 문서 목록 및 승인 대기 `proposal` 건수 | `title`, `id` 오름차순 |
 | `GET/PUT` | `/api/wiki/pages/{page_id}/` | 위키 상세 조회(출처 포함) / 직접 편집 저장 | `base_version_no` 불일치 시 `409`(`detail`은 `current_version_no`, `latest_version_id`, `latest_body_md`), 저장 시 `user_edited=True` + 재색인 |
 | `GET` | `/api/wiki/pages/{page_id}/versions/` | 버전 목록, Diff 비교, 이슈 변천사 타임라인 | MVP 2~3. `version_no` 내림차순. Diff는 서버가 계산하지 않고 프론트엔드가 두 버전의 `body_md`로 만듦. 타임라인용 `sources`는 그 버전에서 **새로** 인용된 원문 버전 목록(`document_id`, `title`, `original_url`, `collected_at`=인용한 `SourceVersion`의 생성 시각, 날짜순)이며, 직전 버전에도 있던 원문은 넣지 않음 |

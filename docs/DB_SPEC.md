@@ -139,14 +139,14 @@
 | `target_page_id` | `UUID` | NO | FK | `wiki_page.id` (관계가 가리키는 문서) |
 | `relation_type` | `VARCHAR(16)` | NO | - | `broader`, `prerequisite`, `contrasts` · `UNIQUE(wiki_version_id, target_page_id, relation_type)` |
 
-## 13. `llm_credential` *(사용자가 등록한 LLM API 키 · BYOK)*
-사용자가 등록한 LLM API 키와 고른 채팅 모델입니다(FR-21, `docs/SPEC.md` §5·§7.2). 단일 사용자 MVP라 행은 최대 1개입니다. 등록·해제는 advisory lock(`llm_credential`) 안에서 기존 행을 지우고 새로 만들고, 모델 선택만 그 자리에서 바꿉니다. 행이 없으면 서버 env(`LLM_*`·`EMBEDDING_*`)를 씁니다. 임베딩 모델은 저장하지 않고 `provider`에서 정합니다(`backend/wiki/credentials.py`).
+## 13. `llm_credential` *(사용자가 등록한 LLM 연결 · BYOK·구독 CLI)*
+사용자가 등록한 LLM API 키(또는 구독 요금제 CLI)와 고른 채팅 모델입니다(FR-21, `docs/SPEC.md` §5·§7.2, ADR 0002·0003). 단일 사용자 MVP라 행은 최대 1개입니다. 등록·해제는 advisory lock(`llm_credential`) 안에서 기존 행을 지우고 새로 만들고, 모델 선택만 그 자리에서 바꿉니다. 행이 없으면 서버 env(`LLM_*`·`EMBEDDING_*`)를 씁니다. 임베딩 모델은 저장하지 않고 `provider`에서 정합니다(`backend/wiki/credentials.py`).
 
 | 컬럼명 | 타입 | Null | Key | 제약 · 비고 |
 | --- | --- | --- | --- | --- |
 | `id` | `UUID` | NO | PK | 등록 ID |
-| `provider` | `VARCHAR(24)` | NO | - | `openai`, `anthropic`, `gemini`, `gms` |
-| `api_key_encrypted` | `TEXT` | NO | - | `FERNET_KEY`로 암호화한 키. 원문은 저장하지 않고, 이 값은 어떤 API 응답·로그·Job에도 내보내지 않음 |
+| `provider` | `VARCHAR(24)` | NO | - | `openai`, `anthropic`, `gemini`, `gms`, `claude_cli`, `codex_cli` |
+| `api_key_encrypted` | `TEXT` | YES | - | `FERNET_KEY`로 암호화한 키. 원문은 저장하지 않고, 이 값은 어떤 API 응답·로그·Job에도 내보내지 않음. 구독 CLI(`claude_cli`·`codex_cli`)는 키가 없어 `NULL` |
 | `key_hint` | `VARCHAR(4)` | YES | - | 화면 표시용 끝 4자. 16자 미만 키는 `NULL` (자격 정보로 취급하지 않는 마스킹 값) |
 | `chat_model` | `VARCHAR(100)` | NO | - | 공급자별 카탈로그(`credentials.CHAT_MODELS`) 안의 모델 |
 | `created_at` | `TIMESTAMPTZ` | NO | - | 등록 시각 (UTC) |
