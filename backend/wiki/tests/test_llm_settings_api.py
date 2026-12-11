@@ -134,3 +134,49 @@ def test_missing_fernet_key_refuses_to_store(client, settings):
     settings.FERNET_KEY = ""
     response = _put(client, {"api_key": ANTHROPIC_KEY})
     assert response.status_code == 500 and not LlmCredential.objects.exists()
+
+
+@pytest.fixture
+def cli_login(monkeypatch, settings):
+    from wiki import llm_cli
+
+    settings.LLM_SUBSCRIPTION_CLIS = ["claude_cli", "codex_cli"]
+    checked = []
+    monkeypatch.setattr(llm_cli, "check_login", checked.append)
+    return checked
+
+
+def test_subscription_cli_registers_without_a_key_or_embedding(client, cli_login):
+    body = _put(client, {"provider": "claude_cli", "chat_model": "claude-sonnet-5-5"}).json()
+
+    assert cli_login == ["claude_cli"]  # 로그인 상태만 확인하고 모델은 부르지 않는다
+    assert (body["provider"], body["chat_model"], body["key_hint"]) == (
+        "claude_cli",
+        "claude-sonnet-5-5",
+        None,
+    )
+    assert body["embedding_model"] is None  # 구독 CLI는 임베딩이 없어 키워드 검색
+    assert LlmCredential.objects.get().api_key_encrypted is None
+
+
+def test_subscription_cli_refuses_pasted_tokens_and_disabled_clis(client, cli_login, settings):
+    pasted = _put(client, {"provider": "codex_cli", "api_key": "oauth-token-0000000000"})
+    assert pasted.status_code == 400 and b"oauth-token" not in pasted.content
+
+    settings.LLM_SUBSCRIPTION_CLIS = []
+    disabled = _put(client, {"provider": "claude_cli"})
+    assert disabled.status_code == 400 and not LlmCredential.objects.exists()
+    assert cli_login == []
+
+
+def test_subscription_cli_not_logged_in_is_refused(client, settings, monkeypatch):
+    settings.LLM_SUBSCRIPTION_CLIS = ["claude_cli"]
+    from wiki import llm_cli
+    from wiki.errors import LlmKeyInvalid
+
+    def not_logged_in(provider):
+        raise LlmKeyInvalid()
+
+    monkeypatch.setattr(llm_cli, "check_login", not_logged_in)
+    response = _put(client, {"provider": "claude_cli"})
+    assert response.status_code == 400 and response.json()["error_code"] == "LLM_KEY_INVALID"

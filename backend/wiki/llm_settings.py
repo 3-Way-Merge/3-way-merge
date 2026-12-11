@@ -1,4 +1,4 @@
-"""BYOK 키 등록·모델 선택·해제 (`/api/llm-settings/`, docs/SPEC.md §7.2, ADR 0002).
+"""LLM 연결 등록·모델 선택·해제 (`/api/llm-settings/`, docs/SPEC.md §7.2, ADR 0002·0003).
 
 키는 네트워크로 검증하지 않는다(공급자마다 검증 경로가 다르고 GMS는 근거가 없다). 키가 틀렸거나
 폐기됐으면 실제 호출에서 `LLM_KEY_INVALID`가 난다.
@@ -8,8 +8,8 @@ from django.conf import settings
 from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
-from wiki import credentials, versions
-from wiki.credentials import CHAT_MODELS, KEY_PATTERN
+from wiki import credentials, llm_cli, versions
+from wiki.credentials import CHAT_MODELS, CLI_PROVIDERS, KEY_PATTERN
 from wiki.jobs import start_job_once
 from wiki.locks import advisory_xact_lock
 from wiki.models import Job, LlmCredential
@@ -41,6 +41,8 @@ def current(reindex_job_id=None) -> dict:
 
 
 def register(api_key="", provider=None, chat_model=None) -> dict:
+    if provider in CLI_PROVIDERS:
+        return _replace(_cli_row(provider, api_key, chat_model))
     return _replace(_key_row(api_key, provider, chat_model))
 
 
@@ -81,6 +83,19 @@ def _key_row(api_key, provider, chat_model) -> LlmCredential:
         key_hint=_hint(api_key),
         chat_model=chat_model or models[0],
     )
+
+
+def _cli_row(provider, api_key, chat_model) -> LlmCredential:
+    # 구독 토큰을 붙여 넣지 않게 한다. 로그인은 서버의 CLI가 가진다(약관상 토큰을 꺼내 쓰지 않음)
+    if api_key:
+        raise ValidationError({"api_key": ["구독 요금제 연동은 키를 받지 않습니다."]})
+    if provider not in settings.LLM_SUBSCRIPTION_CLIS:
+        raise ValidationError({"provider": ["이 서버에서 켜지 않은 구독 요금제 연동입니다."]})
+    models = CHAT_MODELS[provider]
+    if chat_model is not None and chat_model not in models:
+        raise ValidationError({"chat_model": ["고를 수 없는 모델입니다."]})
+    llm_cli.check_login(provider)
+    return LlmCredential(provider=provider, chat_model=chat_model or models[0])
 
 
 def _replace(row: LlmCredential | None) -> dict:

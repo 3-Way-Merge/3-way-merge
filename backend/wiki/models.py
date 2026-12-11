@@ -149,9 +149,10 @@ class Job(models.Model):
 
 
 class LlmCredential(models.Model):
-    """사용자가 등록한 LLM API 키 (BYOK, docs/DB_SPEC.md §13).
+    """사용자가 등록한 LLM 연결: API 키(BYOK) 또는 구독 요금제 CLI (docs/DB_SPEC.md §13).
 
     단일 사용자 MVP라 행은 최대 1개다. 키 원문은 저장하지 않고 Fernet 암호문만 둔다.
+    구독 CLI는 키가 없다(로그인은 서버에 설치한 CLI가 가진다).
     """
 
     class Provider(models.TextChoices):
@@ -159,10 +160,12 @@ class LlmCredential(models.Model):
         ANTHROPIC = "anthropic", "anthropic"
         GEMINI = "gemini", "gemini"
         GMS = "gms", "gms"
+        CLAUDE_CLI = "claude_cli", "claude_cli"
+        CODEX_CLI = "codex_cli", "codex_cli"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     provider = models.CharField(max_length=24, choices=Provider.choices)
-    api_key_encrypted = models.TextField()
+    api_key_encrypted = models.TextField(null=True, blank=True)
     key_hint = models.CharField(max_length=4, null=True, blank=True)
     chat_model = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)

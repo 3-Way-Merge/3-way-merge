@@ -39,7 +39,12 @@ CHAT_MODELS = {
     Provider.ANTHROPIC: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
     Provider.GEMINI: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
     Provider.GMS: ["claude-haiku-5-5", "claude-sonnet-5-5", "gpt-6-luna", "gemini-3.8-flash"],
+    # 구독 요금제 CLI. Codex 구독에서 쓸 수 있는 모델 이름은 [미확인]이라 OpenAI 기본값을 맞춰 둔다
+    Provider.CLAUDE_CLI: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
+    Provider.CODEX_CLI: ["gpt-6-luna", "gpt-6-sol"],
 }
+# 서버에 설치·로그인한 공식 CLI로 부르는 구독 요금제 (wiki/llm_cli.py). 키도 임베딩도 없다
+CLI_PROVIDERS = {Provider.CLAUDE_CLI, Provider.CODEX_CLI}
 # 등록 키로 만들 수 있는 임베딩 (LangChain 공급자, 모델).
 # 여기에 없는 공급자는 키워드 검색으로 간다(ADR 0001 A′)
 EMBEDDINGS = {
@@ -130,6 +135,10 @@ def chat_config() -> ModelConfig:
             settings.LLM_API_KEY,
             settings.LLM_BASE_URL or OFFICIAL_URLS.get(settings.LLM_PROVIDER, ""),
         )
+    if row.provider in CLI_PROVIDERS:
+        if row.provider not in settings.LLM_SUBSCRIPTION_CLIS:  # 등록 뒤 운영자가 껐다
+            raise LlmKeyInvalid()
+        return ModelConfig(row.provider, row.chat_model, "")
     api_key = _decrypt(row)
     if row.provider == Provider.GMS:
         provider = gms_route(row.chat_model)
