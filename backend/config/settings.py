@@ -14,6 +14,11 @@ def _parse_bool(name: str) -> bool:
     return os.environ.get(name, "") == "true"
 
 
+def _parse_float_or_none(name: str) -> float | None:
+    raw = os.environ.get(name, "").strip()
+    return float(raw) if raw else None
+
+
 def _parse_csv(name: str) -> list[str]:
     raw = os.environ.get(name, "")
     return [item.strip() for item in raw.split(",") if item.strip()]
@@ -137,5 +142,8 @@ EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
 SEARCH_BACKEND = os.environ.get("SEARCH_BACKEND", "elasticsearch")
 ES_URL = os.environ.get("ES_URL", "http://elasticsearch:9200")
 ES_INDEX_NAME = os.environ.get("ES_INDEX_NAME", "wiki_sections")
+# 챗봇 1차 보류 관문 (docs/SPEC.md §7.3). 비어 있으면 None이고, 챗봇은 모든 질문을 보류한다
+RAG_SCORE_THRESHOLD_KEYWORD = _parse_float_or_none("RAG_SCORE_THRESHOLD_KEYWORD")
+RAG_SCORE_THRESHOLD_VECTOR = _parse_float_or_none("RAG_SCORE_THRESHOLD_VECTOR")
 
 LOCAL_MEDIA_ROOT = os.environ.get("LOCAL_MEDIA_ROOT", "./backend/media")
