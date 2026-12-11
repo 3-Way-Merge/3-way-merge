@@ -1,5 +1,6 @@
 """Django settings for the Universal LLM Wiki & Dreaming backend."""
 
+import math
 import os
 from pathlib import Path
 
@@ -16,7 +17,13 @@ def _parse_bool(name: str) -> bool:
 
 def _parse_float_or_none(name: str) -> float | None:
     raw = os.environ.get(name, "").strip()
-    return float(raw) if raw else None
+    if not raw:
+        return None
+    value = float(raw)
+    # NaN·무한대와 비교하면 답이 늘 같아 보류 판정이 꺼지거나 고정되므로 기동 때 막는다
+    if not math.isfinite(value):
+        raise ImproperlyConfigured(f"{name} must be a finite number.")
+    return value
 
 
 def _parse_csv(name: str) -> list[str]:
