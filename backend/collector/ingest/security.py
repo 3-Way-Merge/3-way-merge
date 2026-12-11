@@ -151,7 +151,10 @@ def safe_fetch_bytes(
                         location = response.headers.get("location")
                         if not location:
                             raise SourceFetchError("리다이렉트 대상이 비어 있습니다.")
-                        next_url = urljoin(current_url, location)
+                        try:
+                            next_url = urljoin(current_url, location)
+                        except ValueError as exc:  # httpx는 받아도 urlsplit이 거부하는 주소
+                            raise SourceFetchError("리다이렉트 주소가 올바르지 않습니다.") from exc
                         current_url, ips = validate_outbound_url(next_url, resolver=resolver)
                         continue
 

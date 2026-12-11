@@ -211,7 +211,8 @@ def test_broken_ipv6_url_is_an_input_error(parse):
 def test_safe_fetch_bytes_rejects_broken_redirect_location():
     client = httpx.Client(
         transport=httpx.MockTransport(
-            lambda _req: httpx.Response(302, headers={"location": "http://[::1"})
+            # httpx는 받아들이지만 urljoin(urlsplit)은 ValueError를 내는 주소
+            lambda _req: httpx.Response(302, headers={"location": "http://a]b/"})
         ),
         follow_redirects=False,
     )
