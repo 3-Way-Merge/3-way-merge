@@ -127,6 +127,7 @@
       - `gemini`: `gemini-3.8-flash`·`gemini-3.5-flash-lite`, 임베딩 `gemini-embedding-2`(`output_dimensionality=768`)
       - `gms`: `claude-haiku-5-5`·`claude-sonnet-5-5`·`gpt-6-luna`·`gemini-3.8-flash`, 임베딩 `gemini-embedding-2`. 모델 계열(`claude-`·`gpt-`·`gemini-`)로 GMS의 Anthropic·OpenAI·Gemini 경로를 고릅니다. GMS를 거친 OpenAI·Gemini 채팅 경로는 실제 호출 전이라 [미확인]입니다.
     - **공급자 인식**: 사용자는 공급자를 고르지 않고, 키 접두사로 정합니다(`S16` → gms, `sk-ant-` → anthropic, `AIza` → gemini, `sk-proj-`·`sk-svcacct-` → openai). GMS 키는 항상 `S16`으로 시작합니다(팀 확인, 2026-12-11). 그 밖의 접두사는 `400`입니다. 예전 형식 `sk-` OpenAI 키도 받지 않습니다. DeepSeek 같은 다른 서비스 키와 구분되지 않아, 잘못 인식하면 키가 OpenAI로 전송되기 때문입니다(프로젝트 키 `sk-proj-`를 쓰면 됨). 요청에 `provider`가 있어도 무시합니다. 키는 네트워크로 검증하지 않습니다.
+    - **온보딩 입력은 키 하나입니다.** 설정 화면은 LLM 키와 임베딩 키를 따로 받지 않습니다. 등록한 키 하나로 채팅하고, 그 공급자에 임베딩 모델이 있으면(GMS·Gemini·OpenAI) 임베딩도 같은 키로 합니다. 없으면(Anthropic) 키워드 검색입니다. 아래 env의 `LLM_API_KEY`·`EMBEDDING_API_KEY` 분리는 등록한 키가 없을 때 쓰는 운영자 기본값일 뿐이고 사용자에게 보이지 않습니다.
     - 주소는 늘 명시합니다(공식 주소 또는 GMS 경로). 비우면 SDK가 `OPENAI_BASE_URL`·`ANTHROPIC_BASE_URL` 같은 env를 읽어 키가 다른 곳으로 갈 수 있습니다.
     - **실행 중 오류**: 공급자가 키·권한·모델을 거부하면(401·403·404) `400 LLM_KEY_INVALID`로 바꿉니다(Job이면 실패 사유). 등록 키를 복호화하지 못하면(예: `FERNET_KEY` 교체) 서버 키로 넘어가지 않고 같은 오류를 내며, 사용자는 키를 다시 등록합니다. `FERNET_KEY`가 없거나 형식이 틀리면 등록이 `500`입니다. 연결 실패·요청 한도·5xx는 그대로 `503`입니다.
     - **구조화 출력**: 기본은 공급자 네이티브 구조화 출력(`method="json_schema"`)입니다. 모델 프로필이 구조화 출력을 지원하지 않는다고 하면(설치된 langchain-anthropic에서는 `claude-haiku-5-5`) 도구 호출(`function_calling`)로 받습니다. Haiku 5.5가 이 경로로 통과하는지는 첫 실제 호출로 확인합니다 [미확인].
