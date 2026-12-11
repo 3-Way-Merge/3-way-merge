@@ -129,6 +129,35 @@ def test_extract_url_source_strips_scripts_and_extracts_article_blocks():
     assert [c.locator for c in draft.chunks] == ["p1", "p2", "p3"]
 
 
+def _fetched(body: bytes, content_type: str):
+    return lambda target_url: FetchedResource(
+        url=target_url, content=body, content_type=content_type
+    )
+
+
+def test_extract_url_source_keeps_parent_text_of_nested_list():
+    html = (
+        "<html><body><h1>설치 안내</h1><ul>"
+        "<li>준비물<ul><li>Python 3.12</li><li>Docker</li></ul></li>"
+        "<li><p>문단으로 감싼 항목</p></li>"
+        "<li>단독 항목</li></ul></body></html>"
+    )
+
+    draft = extract_url_source(
+        url="https://example.com/setup", fetcher=_fetched(html.encode(), "text/html")
+    )
+
+    # 부모 항목의 글은 남기고, 하위 블록의 글은 한 번만 나온다
+    assert [c.body_text for c in draft.chunks] == [
+        "# 설치 안내",
+        "- 준비물",
+        "- Python 3.12",
+        "- Docker",
+        "문단으로 감싼 항목",
+        "- 단독 항목",
+    ]
+
+
 def test_extract_pdf_source_extracts_multipage_chunks_and_hash_id():
     pdf_bytes = _build_minimal_pdf_bytes(["First page RAG notes", "Second page RRF fusion"])
     draft = extract_pdf_source(title="RAG Paper", pdf_bytes=pdf_bytes)

@@ -6,7 +6,7 @@ import io
 import re
 from collections.abc import Callable
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Comment, Tag
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -75,6 +75,16 @@ def extract_text_source(*, title: str, text: str) -> SourceIngestDraft:
     )
 
 
+def _own_text(element: Tag) -> str:
+    """하위 블록에 든 글을 뺀, 이 블록이 직접 가진 글. 하위 블록은 따로 추출된다."""
+    own = (
+        text
+        for text in element.find_all(string=True)
+        if not isinstance(text, Comment) and text.find_parent(_BLOCK_TAGS) is element
+    )
+    return " ".join(" ".join(own).split())
+
+
 def _extract_html_title_and_blocks(html_text: str) -> tuple[str | None, list[str]]:
     soup = BeautifulSoup(html_text, "html.parser")
 
@@ -91,11 +101,10 @@ def _extract_html_title_and_blocks(html_text: str) -> tuple[str | None, list[str
 
     blocks: list[str] = []
     for element in root.find_all(_BLOCK_TAGS):
-        # 중첩된 블록(예: li 안의 p)의 중복 추출 방지
-        if element.find(_BLOCK_TAGS) is not None and element.name != "tr":
-            continue
+        # 하위 블록(예: li 안의 ul·p)은 따로 추출되므로, 하위 블록이 있으면 자기 글만 낸다
+        has_nested = element.name != "tr" and element.find(_BLOCK_TAGS) is not None
 
-        if element.name == "pre":
+        if element.name == "pre" and not has_nested:
             code_text = normalize_newlines(element.get_text())
             if code_text.strip():
                 blocks.append(f"```\n{code_text}\n```")
@@ -111,7 +120,10 @@ def _extract_html_title_and_blocks(html_text: str) -> tuple[str | None, list[str
                 blocks.append(row_text)
             continue
 
-        text = " ".join(element.get_text(" ", strip=True).split()).strip()
+        if has_nested:
+            text = _own_text(element)
+        else:
+            text = " ".join(element.get_text(" ", strip=True).split()).strip()
         if not text:
             continue
 
