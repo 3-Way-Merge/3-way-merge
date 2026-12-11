@@ -103,6 +103,37 @@ def test_one_bad_page_is_reported_and_good_page_is_saved(demo, monkeypatch):
     assert summary["failed_pages"] == [{"slug": "Bad Slug", "error_code": "LLM_OUTPUT_INVALID"}]
 
 
+def test_duplicate_slug_after_failed_copy_is_not_saved(demo, monkeypatch):
+    # SPEC §8.1: 같은 응답의 같은 slug는 둘째부터 실패다. 첫째가 실패했다고 둘째로 대신하지 않는다
+    output = _mock_output()
+    duplicate = output.pages[0].model_copy(deep=True)
+    forged = "원문에 없는 위조 인용문입니다만 충분히 깁니다."
+    output.pages[0].sentences[0].citations[0].quote_text = forged
+    output.pages.insert(1, duplicate)
+    _fake_llm(monkeypatch, output, LlmCompileResult(pages=[]))
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 1
+    assert summary["failed_pages"] == [
+        {"slug": duplicate.slug, "error_code": "CITATION_VERIFICATION_FAILED"}
+    ]
+    assert not WikiPage.objects.filter(slug=duplicate.slug).exists()
+
+
+def test_broken_second_copy_of_a_slug_does_not_drop_the_first(demo, monkeypatch):
+    output = _mock_output()
+    first, other = (p.model_dump() for p in output.pages)
+    broken = {"slug": first["slug"], "title": first["title"]}
+    # 수리 응답을 주지 않으므로 수리를 부르면 테스트가 실패한다
+    _fake_llm(monkeypatch, LlmCompileResult.model_validate({"pages": [first, broken, other]}))
+
+    summary = compile_sources(DOC_IDS, SCHEMA_ID)
+
+    assert summary["pages_created"] == 2
+    assert summary["failed_pages"] == []
+
+
 def test_broken_llm_output_twice_fails_and_keeps_wiki(demo, monkeypatch):
     class _BrokenModel:
         def with_structured_output(self, schema, method):
