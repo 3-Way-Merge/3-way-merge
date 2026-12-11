@@ -192,7 +192,6 @@ class LlmSettingsRequestSerializer(serializers.Serializer):
         error_messages={"invalid_choice": "지원하지 않는 공급자입니다."},
     )
     chat_model = serializers.CharField(required=False, max_length=100)
-    base_url = serializers.CharField(required=False, max_length=200)
 
 
 class LlmModelRequestSerializer(serializers.Serializer):
@@ -200,7 +199,7 @@ class LlmModelRequestSerializer(serializers.Serializer):
 
 
 class LlmSettingsView(APIView):
-    """BYOK 키·구독 프록시 등록과 모델 선택. 내부 토큰은 받지 않는다(DAG가 키를 바꾸지 못하게)."""
+    """BYOK 키 등록과 모델 선택. 내부 토큰은 받지 않는다(DAG가 키를 바꾸지 못하게)."""
 
     permission_classes = [IsAuthenticated]
     renderer_classes = [JSONRenderer]
