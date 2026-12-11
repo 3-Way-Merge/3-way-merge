@@ -268,6 +268,7 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 - **`relations`**: 선택 필드이며 항목마다 `wiki_relation` 행 하나로 저장합니다(`docs/DB_SPEC.md` §12). `relation_type`이 스키마의 `relation_types`(§8.3)에 없거나, `target_slug`의 `WikiPage`가 없거나(같은 Job에서 만드는 문서는 있는 것으로 봅니다), 자기 자신을 가리키는 항목은 저장하지 않고 버립니다. 출처와 달리 이 때문에 Job을 실패시키지 않습니다.
   - 직접 편집과 제안 수락으로 만드는 새 버전은 직전 버전의 관계를, 롤백으로 만드는 새 버전은 되돌리는 대상 버전의 관계를 복사합니다. `category`도 같은 방식으로 이어받습니다.
   - 관계와 `category`만 달라진 경우는 `Proposal` 사유(§8.2)가 아닙니다.
+  - 두 필드가 선택이라는 말은 저장 여부를 가리키며, LLM 응답(`LlmPage`)의 문서에는 `category`(`null` 허용)와 `relations`(빈 목록 허용) 키가 늘 있어야 하므로 키가 빠진 문서는 위 LLM 응답 형식대로 `LLM_OUTPUT_INVALID` 실패 문서로 떼어 냅니다.
 
 ### 8.2 Dreaming 자동 반영 vs Proposal 분기 기준
 - **자동 반영 (새 `WikiVersion` 생성 + `reindex_wiki_page`)**:
