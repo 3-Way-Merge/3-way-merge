@@ -124,18 +124,12 @@ DEV_BYPASS_AUTH = _parse_bool("DEV_BYPASS_AUTH")
 INTERNAL_API_TOKEN = os.environ.get("INTERNAL_API_TOKEN", "")
 FERNET_KEY = os.environ.get("FERNET_KEY", "")
 
-# 서버 기본 LLM·임베딩 (env). 사용자가 키를 등록하면(BYOK) 그 행만 쓰고 env와 섞지 않는다
-# (wiki/credentials.py). LLM과 임베딩은 공급자가 달라(예: Anthropic · Google) 키를 따로 둔다
-LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
+# 서버 기본 LLM 키 하나 (docs/SPEC.md §5). 사용자가 키를 등록하지 않았을 때만 쓴다.
+# 등록 키와 같은 규칙으로 접두사(S16=GMS, sk-ant-, AIza, sk-proj-)에서 공급자·주소·임베딩을 정한다
+# (wiki/credentials.py). 임베딩 키를 따로 받지 않는다
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
-# 비우면 공급자 기본 주소. 사내 게이트웨이(예: SSAFY GMS)를 거칠 때만 채운다
-LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
-LLM_MODEL = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
-LLM_LIGHT_MODEL = os.environ.get("LLM_LIGHT_MODEL", "claude-haiku-5-5")
-EMBEDDING_PROVIDER = os.environ.get("EMBEDDING_PROVIDER", "google_genai")
-EMBEDDING_API_KEY = os.environ.get("EMBEDDING_API_KEY", "")
-EMBEDDING_BASE_URL = os.environ.get("EMBEDDING_BASE_URL", "")
-EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "gemini-embedding-2")
+# 비우면 그 공급자의 기본 모델. 그 공급자의 목록에 없는 이름이면 무시한다
+LLM_MODEL = os.environ.get("LLM_MODEL", "")
 EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
 # 구독 요금제 연동: 서버에 설치·로그인한 공식 CLI를 서브프로세스로 부른다 (docs/adr/0003).
 # 켤 것만 적는다 (claude_cli, codex_cli). 비우면 꺼진다. 운영 서버에서는 비워 둔다

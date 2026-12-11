@@ -24,14 +24,14 @@ def current(reindex_job_id=None) -> dict:
     """키 원문과 암호문은 어떤 응답에도 넣지 않는다. `key_hint`는 끝 4자다."""
     row = credentials.credential()
     if row is None:
-        server = bool(settings.LLM_API_KEY)
+        server = credentials.server_key()
         return {
             "source": "server" if server else "none",
-            "provider": settings.LLM_PROVIDER if server else None,
+            "provider": server[0] if server else None,
             "key_hint": None,
-            "chat_model": settings.LLM_MODEL if server else None,
+            "chat_model": server[2] if server else None,
             "embedding_model": credentials.embedding_model(),
-            "available_models": [settings.LLM_MODEL] if server else [],
+            "available_models": [server[2]] if server else [],
             "reindex_job_id": reindex_job_id,
         }
     return {

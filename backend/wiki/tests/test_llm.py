@@ -44,8 +44,7 @@ def captured(monkeypatch):
 
 @pytest.fixture
 def server_env(settings):
-    settings.LLM_PROVIDER, settings.LLM_MODEL = "anthropic", "claude-sonnet-5-5"
-    settings.LLM_API_KEY, settings.LLM_BASE_URL = "server-key", ""
+    settings.LLM_API_KEY, settings.LLM_MODEL = "sk-ant-server-key", "claude-sonnet-5-5"
     settings.FERNET_KEY = Fernet.generate_key().decode()
     return settings
 
@@ -61,17 +60,16 @@ def test_server_key_without_gateway_goes_to_official_url(server_env, captured):
     llm.invoke_structured([("human", "x")], Answer)
     call = captured[0]
     assert call["base_url"] == "https://api.anthropic.com"
-    assert call["api_key"] == "server-key"
+    assert call["api_key"] == "sk-ant-server-key"
     assert "http_client" not in call and "default_headers" not in call
     assert call["method"] == "json_schema"
 
 
 @pytest.mark.django_db
-def test_openai_server_key_through_gateway_only_changes_base_url(server_env, captured):
-    server_env.LLM_PROVIDER, server_env.LLM_MODEL = "openai", "gpt-6-luna"
-    server_env.LLM_BASE_URL = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+def test_gms_server_key_routes_openai_models_to_the_gms_openai_path(server_env, captured):
+    server_env.LLM_API_KEY, server_env.LLM_MODEL = "S16-server-key", "gpt-6-luna"
     llm.invoke_structured([("human", "x")], Answer)
-    assert captured[0]["base_url"] == server_env.LLM_BASE_URL
+    assert captured[0]["base_url"] == "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
     assert "http_client" not in captured[0]
 
 
@@ -79,7 +77,7 @@ def test_openai_server_key_through_gateway_only_changes_base_url(server_env, cap
 def test_registered_key_is_not_mixed_with_server_gateway(server_env, captured):
     # 서버가 GMS를 쓰도록 설정돼 있어도, 사용자 Anthropic 키는 공식 주소로만 간다.
     # 서버 키·헤더가 섞이지 않는다
-    server_env.LLM_BASE_URL = GMS_ANTHROPIC
+    server_env.LLM_API_KEY = "S16-server-key"
     _register("anthropic", USER_KEY, "claude-sonnet-5-5")
     llm.invoke_structured([("human", "x")], Answer)
     call = captured[0]

@@ -551,12 +551,12 @@
   "GET /api/llm-settings/": {
     "examples": [
       {
-        "name": "등록한 키 없음: 서버 기본 키(env)를 씀",
+        "name": "등록한 키 없음: 서버 기본 키(env LLM_API_KEY, GMS)를 씀",
         "request": null,
         "status": 200,
         "body": {
           "source": "server",
-          "provider": "anthropic",
+          "provider": "gms",
           "key_hint": null,
           "chat_model": "claude-haiku-5-5",
           "embedding_model": "gemini-embedding-2",
@@ -726,12 +726,12 @@
   "DELETE /api/llm-settings/": {
     "examples": [
       {
-        "name": "등록 해제: 서버 기본 키로 돌아감 (임베딩이 바뀌면 전체 재색인)",
+        "name": "등록 해제: 서버 기본 키(GMS)로 돌아감 (임베딩 모델이 같아 재색인 없음)",
         "request": null,
         "status": 200,
         "body": {
           "source": "server",
-          "provider": "anthropic",
+          "provider": "gms",
           "key_hint": null,
           "chat_model": "claude-haiku-5-5",
           "embedding_model": "gemini-embedding-2",
