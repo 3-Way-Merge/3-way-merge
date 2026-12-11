@@ -226,3 +226,23 @@ def test_safe_fetch_bytes_rejects_broken_redirect_location():
             )
     finally:
         client.close()
+
+
+def test_validate_outbound_url_resolves_the_name_the_request_uses():
+    asked: list[str] = []
+
+    def resolver(host: str, _port: int) -> list[str]:
+        asked.append(host)
+        return ["93.184.216.34"]
+
+    validate_outbound_url("https://straße.de/", resolver=resolver)
+
+    # Host·SNI로 보내는 IDNA2008 이름(xn--strae-oqa.de)과 같은 이름으로 주소를 확인한다
+    assert asked == ["xn--strae-oqa.de"]
+
+
+@pytest.mark.parametrize("url", ["http://a..example.com/", f"http://{'a' * 64}.example.com/"])
+def test_malformed_host_label_is_an_input_error(url):
+    # 기본 resolver가 IDNA 인코딩에서 내는 UnicodeError가 500으로 새지 않는다
+    with pytest.raises(InvalidSourceInputError):
+        validate_outbound_url(url)

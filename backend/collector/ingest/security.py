@@ -30,6 +30,8 @@ class FetchedResource:
 def _default_resolve_ips(hostname: str, port: int) -> list[str]:
     try:
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except UnicodeError as exc:  # 빈 라벨·63자를 넘는 라벨은 IDNA 인코딩에서 실패한다
+        raise InvalidSourceInputError("유효한 호스트명이 없는 URL입니다.") from exc
     except OSError as exc:
         raise SourceFetchError("외부 호스트 주소를 확인할 수 없습니다.") from exc
 
@@ -82,7 +84,12 @@ def validate_outbound_url(
     except ValueError as exc:
         raise InvalidSourceInputError("URL 포트 번호가 올바르지 않습니다.") from exc
 
-    hostname = parsed.hostname.lower()
+    # 주소는 실제 요청과 같은 이름(httpx의 IDNA2008 표기)으로 확인한다. straße.de 같은 이름은
+    # 파이썬의 IDNA2003 인코딩과 달라, 다른 이름으로 확인하면 엉뚱한 주소에 연결된다
+    try:
+        hostname = httpx.URL(raw_url.strip()).raw_host.decode("ascii")
+    except httpx.InvalidURL as exc:
+        raise InvalidSourceInputError("URL 형식이 올바르지 않습니다.") from exc
     if hostname in ("localhost", "localhost.localdomain") or hostname.endswith(".local"):
         raise InvalidSourceInputError("내부 네트워크 주소는 수집할 수 없습니다.")
 
