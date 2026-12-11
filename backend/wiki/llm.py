@@ -7,6 +7,7 @@ from langchain_core.exceptions import (
     ModelAPIError,
     ModelAuthenticationError,
     ModelConnectionError,
+    ModelInvalidRequestError,
     ModelNotFoundError,
     ModelPermissionDeniedError,
     ModelRateLimitError,
@@ -46,6 +47,8 @@ KEY_INVALID = (
     ModelAuthenticationError,
     ModelPermissionDeniedError,
     ModelNotFoundError,
+    # Gemini는 잘못된 키와 쓸 수 없는 모델을 400(INVALID_ARGUMENT)으로 거부한다
+    ModelInvalidRequestError,
 )
 
 
