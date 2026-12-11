@@ -54,10 +54,12 @@ def test_proxy_ssl_header_is_off_unless_configured(settings):
 KEY_VARS = [
     "LLM_PROVIDER",
     "LLM_API_KEY",
+    "LLM_BASE_URL",
     "LLM_MODEL",
     "LLM_LIGHT_MODEL",
     "EMBEDDING_PROVIDER",
     "EMBEDDING_API_KEY",
+    "EMBEDDING_BASE_URL",
     "EMBEDDING_MODEL",
     "EMBEDDING_DIM",
 ]
@@ -106,3 +108,4 @@ def test_llm_and_embedding_defaults(monkeypatch):
         "gemini-embedding-2",
         768,
     )
+    assert (s.LLM_BASE_URL, s.EMBEDDING_BASE_URL) == ("", "")  # 게이트웨이는 명시할 때만
