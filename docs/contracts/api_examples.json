@@ -590,10 +590,9 @@
   "PUT /api/llm-settings/": {
     "examples": [
       {
-        "name": "GMS 키 등록 (형식으로 알 수 없어 provider 지정, 임베딩이 바뀌어 전체 재색인 Job 시작)",
+        "name": "GMS 키 등록 (S16 접두사로 인식, 임베딩이 바뀌어 전체 재색인 Job 시작)",
         "request": {
-          "api_key": "replace-me-gms-key",
-          "provider": "gms"
+          "api_key": "S16-EXAMPLE"
         },
         "status": 200,
         "body": {
@@ -635,7 +634,7 @@
       {
         "name": "Claude 구독 요금제(공식 CLI) 연결: 키 없음, 서버의 CLI 로그인만 확인, 임베딩 없음 → 키워드 검색",
         "request": {
-          "provider": "claude_cli",
+          "subscription": "claude",
           "chat_model": "claude-sonnet-5-5"
         },
         "status": 200,
@@ -654,7 +653,7 @@
         }
       },
       {
-        "name": "형식으로 공급자를 알 수 없는 키",
+        "name": "공급자를 알 수 없는 키 (지원하는 접두사가 아님)",
         "request": {
           "api_key": "replace-me-unknown-key"
         },
@@ -663,8 +662,8 @@
           "error_code": "INVALID",
           "message": "Invalid input.",
           "detail": {
-            "provider": [
-              "키 형식으로 공급자를 알 수 없습니다. 공급자를 지정하세요."
+            "api_key": [
+              "지원하지 않는 키 형식입니다. SSAFY GMS(S16), OpenAI(sk-proj-), Anthropic(sk-ant-), Gemini(AIza) 키를 넣어 주세요."
             ]
           }
         }

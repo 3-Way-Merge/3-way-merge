@@ -15,7 +15,7 @@
 ## 2. 결정
 
 - 백엔드가 서버에 설치·로그인된 **공식 CLI를 서브프로세스로 실행**합니다. Claude는 `claude -p`, Codex는 `codex exec`입니다. 토큰을 꺼내거나 저장하지 않고, 앱은 프롬프트를 넘기고 결과 JSON만 받습니다.
-- 공급자 값은 `claude_cli`, `codex_cli`입니다. 등록할 때 키를 받지 않습니다. 키 칸에 무언가를 넣으면 `400`입니다(OAuth 토큰을 붙여 넣는 일을 막음). 서버의 CLI가 로그인돼 있는지만 확인합니다(`claude auth status`, `codex login status`). 이 확인은 모델을 부르지 않습니다.
+- 등록은 `PUT /api/llm-settings/ {subscription: "claude" | "codex"}`이고, 저장되는 공급자 값은 `claude_cli`, `codex_cli`입니다. 등록할 때 키를 받지 않습니다. 키 칸에 무언가를 넣으면 `400`입니다(OAuth 토큰을 붙여 넣는 일을 막음). 서버의 CLI가 로그인돼 있는지만 확인합니다(`claude auth status`, `codex login status`). 이 확인은 모델을 부르지 않습니다.
 - 운영자가 `LLM_SUBSCRIPTION_CLIS`에 적은 것만 켜집니다. 기본은 꺼짐입니다. 등록한 뒤 운영자가 끄면 호출이 `LLM_KEY_INVALID`로 거부됩니다.
 - 구독 CLI에는 임베딩이 없으므로 검색은 키워드 경로로 갑니다(ADR 0001 A′, ADR 0002와 같은 규칙).
 

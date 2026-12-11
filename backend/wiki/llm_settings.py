@@ -9,10 +9,15 @@ from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
 from wiki import credentials, llm_cli, versions
-from wiki.credentials import CHAT_MODELS, CLI_PROVIDERS, KEY_PATTERN
+from wiki.credentials import CHAT_MODELS, KEY_PATTERN, Provider
 from wiki.jobs import start_job_once
 from wiki.locks import advisory_xact_lock
 from wiki.models import Job, LlmCredential
+
+UNSUPPORTED_KEY = (
+    "지원하지 않는 키 형식입니다. SSAFY GMS(S16), OpenAI(sk-proj-), Anthropic(sk-ant-), "
+    "Gemini(AIza) 키를 넣어 주세요."
+)
 
 
 def current(reindex_job_id=None) -> dict:
@@ -40,10 +45,14 @@ def current(reindex_job_id=None) -> dict:
     }
 
 
-def register(api_key="", provider=None, chat_model=None) -> dict:
-    if provider in CLI_PROVIDERS:
-        return _replace(_cli_row(provider, api_key, chat_model))
-    return _replace(_key_row(api_key, provider, chat_model))
+# 구독 요금제는 키가 없으니 무엇을 쓸지 고른다. 저장하는 공급자 값은 claude_cli·codex_cli다
+SUBSCRIPTIONS = {"claude": Provider.CLAUDE_CLI, "codex": Provider.CODEX_CLI}
+
+
+def register(api_key="", subscription=None, chat_model=None) -> dict:
+    if subscription is not None:
+        return _replace(_cli_row(SUBSCRIPTIONS[subscription], api_key, chat_model))
+    return _replace(_key_row(api_key, chat_model))
 
 
 def select_model(chat_model: str) -> dict:
@@ -63,17 +72,10 @@ def remove() -> dict:
     return _replace(None)
 
 
-def _key_row(api_key, provider, chat_model) -> LlmCredential:
-    if not KEY_PATTERN.fullmatch(api_key):
-        raise ValidationError({"api_key": ["키 형식이 올바르지 않습니다."]})
-    detected = credentials.detect_provider(api_key)
-    if provider and detected and provider != detected:
-        raise ValidationError({"provider": ["키 형식이 고른 공급자와 다릅니다."]})
-    provider = provider or detected
-    if provider is None:
-        raise ValidationError(
-            {"provider": ["키 형식으로 공급자를 알 수 없습니다. 공급자를 지정하세요."]}
-        )
+def _key_row(api_key, chat_model) -> LlmCredential:
+    provider = credentials.detect_provider(api_key)
+    if not KEY_PATTERN.fullmatch(api_key) or provider is None:
+        raise ValidationError({"api_key": [UNSUPPORTED_KEY]})
     models = CHAT_MODELS[provider]
     if chat_model is not None and chat_model not in models:
         raise ValidationError({"chat_model": ["고를 수 없는 모델입니다."]})
@@ -90,7 +92,7 @@ def _cli_row(provider, api_key, chat_model) -> LlmCredential:
     if api_key:
         raise ValidationError({"api_key": ["구독 요금제 연동은 키를 받지 않습니다."]})
     if provider not in settings.LLM_SUBSCRIPTION_CLIS:
-        raise ValidationError({"provider": ["이 서버에서 켜지 않은 구독 요금제 연동입니다."]})
+        raise ValidationError({"subscription": ["이 서버에서 켜지 않은 구독 요금제 연동입니다."]})
     models = CHAT_MODELS[provider]
     if chat_model is not None and chat_model not in models:
         raise ValidationError({"chat_model": ["고를 수 없는 모델입니다."]})
