@@ -150,7 +150,9 @@ def test_login_check_uses_status_commands(runs, returncode, ok):
 @pytest.mark.django_db
 def test_registered_cli_routes_llm_calls_to_the_wrapper(settings, monkeypatch):
     settings.LLM_SUBSCRIPTION_CLIS = ["claude_cli"]
-    LlmCredential.objects.create(provider="claude_cli", chat_model="claude-sonnet-5-5")
+    LlmCredential.objects.create(
+        provider="claude_cli", main_model="claude-sonnet-5-5", light_model="claude-sonnet-5-5"
+    )
     seen = []
     monkeypatch.setattr(llm_cli, "invoke", lambda *args: seen.append(args) or Answer(text="ok"))
 

@@ -1,7 +1,12 @@
 import pytest
 
 from search_rag import contracts
+from wiki import llm_settings
 from wiki.compiler import mock
+
+
+def _no_network(*args, **kwargs):
+    raise llm_settings.httpx.ConnectError("tests do not call providers")
 
 
 @pytest.fixture(autouse=True)
@@ -16,4 +21,6 @@ def reindex_calls(settings, monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(contracts, "reindex_wiki_page", calls.append)
     monkeypatch.setattr(contracts, "search_wiki", lambda query, top_k=5, mode="hybrid": [])
+    # 공급자 모델 목록 API를 부르지 않는다(연결 실패로 보고 카탈로그를 쓴다)
+    monkeypatch.setattr(llm_settings.httpx, "get", _no_network)
     return calls

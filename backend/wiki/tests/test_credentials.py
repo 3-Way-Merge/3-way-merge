@@ -16,9 +16,13 @@ def env(settings):
     return settings
 
 
-def _row(provider, chat_model, api_key="secret-key-0000000000"):
+def _row(provider, main_model=None, light_model=None, api_key="secret-key-0000000000"):
+    """연결 하나. 기본·라이트를 맡으면 그 모델을 준다(전체에서 각각 한 행)."""
     return LlmCredential.objects.create(
-        provider=provider, api_key_encrypted=credentials.encrypt(api_key), chat_model=chat_model
+        provider=provider,
+        api_key_encrypted=credentials.encrypt(api_key),
+        main_model=main_model,
+        light_model=light_model,
     )
 
 
@@ -107,7 +111,7 @@ def test_no_usable_key_refuses_chat_and_uses_keyword_search(env, server_key):
     ],
 )
 def test_registered_key_routes_by_provider(env, provider, model, langchain, base_url):
-    _row(provider, model)
+    _row(provider, main_model=model, light_model=model)
     config = credentials.chat_config()
     assert (config.provider, config.model, config.base_url) == (langchain, model, base_url)
     assert config.api_key == "secret-key-0000000000"
@@ -126,7 +130,7 @@ def test_registered_key_routes_by_provider(env, provider, model, langchain, base
 def test_registered_key_embedding_or_keyword_fallback(env, provider, expected):
     # 등록 키로 임베딩을 못 만들면 서버 키(GMS)로 임베딩할 수 있어도 그쪽으로 넘어가지 않는다
     env.LLM_API_KEY = "S16-server-key"
-    _row(provider, "m")
+    _row(provider, main_model="m", light_model="m")
     config = credentials.embedding_config()
     if expected is None:
         assert config is None and credentials.embedding_model() is None
@@ -149,7 +153,7 @@ def test_embedding_kwargs_use_each_providers_dimension_argument():
 
 @pytest.mark.django_db
 def test_changed_fernet_key_refuses_instead_of_falling_back_to_server(env):
-    _row("anthropic", "claude-haiku-5-5")
+    _row("anthropic", "claude-haiku-5-5", "claude-haiku-5-5")
     env.FERNET_KEY = Fernet.generate_key().decode()
     with pytest.raises(LlmKeyInvalid):
         credentials.chat_config()
@@ -157,7 +161,7 @@ def test_changed_fernet_key_refuses_instead_of_falling_back_to_server(env):
 
 @pytest.mark.django_db
 def test_config_repr_and_stored_row_never_hold_the_plain_key(env):
-    row = _row("gms", "claude-haiku-5-5")
+    row = _row("gms", "claude-haiku-5-5", "claude-haiku-5-5")
     assert "secret-key-0000000000" not in repr(credentials.chat_config())
     assert "secret-key-0000000000" not in row.api_key_encrypted
 
@@ -190,11 +194,41 @@ def test_light_model_uses_the_same_key_with_its_own_model(env, server_key, light
 
 
 @pytest.mark.django_db
-def test_light_model_also_applies_to_a_registered_key(env):
+def test_main_and_light_can_come_from_different_connections(env):
+    # 예: 기본은 OpenAI 키의 gpt-6-sol, 라이트는 Anthropic 키의 Haiku. env 모델 설정은 쓰지 않는다
     env.LLM_LIGHT_MODEL = "claude-sonnet-5-5"
-    _row("gms", "gpt-6-luna")
-    assert credentials.chat_config(light=True).model == "claude-sonnet-5-5"
-    assert credentials.chat_config().model == "gpt-6-luna"
+    _row("openai", main_model="gpt-6-sol", api_key="openai-user-key-0000")
+    _row("anthropic", light_model="claude-haiku-5-5", api_key="anthropic-user-key-00")
+    main, light = credentials.chat_config(), credentials.chat_config(light=True)
+    assert (main.provider, main.model, main.api_key) == (
+        "openai",
+        "gpt-6-sol",
+        "openai-user-key-0000",
+    )
+    assert (light.provider, light.model, light.api_key) == (
+        "anthropic",
+        "claude-haiku-5-5",
+        "anthropic-user-key-00",
+    )
+    assert credentials.chat_identity() == ("openai", "gpt-6-sol")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("providers", "expected"),
+    [
+        (["openai", "gemini"], "gemini"),  # 여럿이면 GMS → Gemini → OpenAI 순
+        (["anthropic", "openai"], "openai"),
+        (["anthropic"], None),
+    ],
+)
+def test_embedding_picks_a_connection_that_can_embed(env, providers, expected):
+    for i, provider in enumerate(providers):
+        _row(provider, main_model="m" if i == 0 else None, light_model="m" if i == 0 else None)
+    config = credentials.embedding_config()
+    assert (config.base_url if config else None) == (
+        OFFICIAL_URLS["google_genai" if expected == "gemini" else "openai"] if expected else None
+    )
 
 
 @pytest.mark.django_db

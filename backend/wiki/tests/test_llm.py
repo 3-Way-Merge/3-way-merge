@@ -50,9 +50,13 @@ def server_env(settings):
     return settings
 
 
-def _register(provider, api_key, chat_model):
+def _register(provider, api_key, model):
+    """연결 하나가 기본·라이트를 모두 맡는다."""
     LlmCredential.objects.create(
-        provider=provider, api_key_encrypted=credentials.encrypt(api_key), chat_model=chat_model
+        provider=provider,
+        api_key_encrypted=credentials.encrypt(api_key),
+        main_model=model,
+        light_model=model,
     )
 
 
