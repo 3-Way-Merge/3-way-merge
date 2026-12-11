@@ -63,8 +63,11 @@ def _is_forbidden_ip(ip_str: str) -> bool:
 def validate_outbound_url(
     raw_url: str,
     resolver: AddressResolver | None = None,
-) -> str:
-    """외부 요청 전 scheme, userinfo, DNS 해석 IPv4/IPv6 전체의 SSRF 안전성을 검증한다."""
+) -> tuple[str, list[str]]:
+    """외부 요청 전 scheme, userinfo, DNS 해석 IPv4/IPv6 전체의 SSRF 안전성을 검증한다.
+
+    검증한 URL과 그때 확인한 주소 목록을 돌려준다. 연결은 이 주소로 해야 DNS를 다시 묻지 않는다.
+    """
     parsed = split_url(raw_url.strip())
     scheme = parsed.scheme.lower()
     if scheme not in ("http", "https"):
@@ -95,7 +98,7 @@ def validate_outbound_url(
         if _is_forbidden_ip(ip_str):
             raise InvalidSourceInputError("내부 또는 비공개 네트워크 주소는 수집할 수 없습니다.")
 
-    return raw_url.strip()
+    return raw_url.strip(), ips
 
 
 def safe_fetch_bytes(
@@ -109,7 +112,7 @@ def safe_fetch_bytes(
 ) -> FetchedResource:
     """SSRF 검증·리다이렉트 hop 재검증·전체 deadline·스트리밍 바이트 상한을 적용해 조회한다."""
     deadline = time.monotonic() + deadline_seconds
-    current_url = validate_outbound_url(url, resolver=resolver)
+    current_url, ips = validate_outbound_url(url, resolver=resolver)
 
     owns_client = client is None
     http_client = client or httpx.Client(
@@ -125,14 +128,24 @@ def safe_fetch_bytes(
 
             per_op = min(remaining, 3.0)
             timeout = httpx.Timeout(connect=per_op, read=per_op, write=per_op, pool=per_op)
+            # 검증 때 확인한 주소로 바로 연결해 DNS를 다시 묻지 않는다(DNS rebinding 방지).
+            # Host 헤더와 TLS SNI·인증서 검증은 원래 호스트 이름으로 한다.
+            # shortcut: 첫 주소만 시도한다. 그 주소가 안 닿으면 다른 주소로 넘어가지 않는다
+            target = httpx.URL(current_url)
             try:
-                with http_client.stream("GET", current_url, timeout=timeout) as response:
+                with http_client.stream(
+                    "GET",
+                    target.copy_with(host=ips[0]),
+                    headers={"Host": target.netloc.decode("ascii")},
+                    extensions={"sni_hostname": target.raw_host.decode("ascii")},
+                    timeout=timeout,
+                ) as response:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location")
                         if not location:
                             raise SourceFetchError("리다이렉트 대상이 비어 있습니다.")
                         next_url = urljoin(current_url, location)
-                        current_url = validate_outbound_url(next_url, resolver=resolver)
+                        current_url, ips = validate_outbound_url(next_url, resolver=resolver)
                         continue
 
                     if response.status_code >= 400:

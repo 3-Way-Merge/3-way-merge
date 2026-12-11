@@ -108,7 +108,7 @@ def test_validate_outbound_url_blocks_ssrf_targets(url, resolved_ips):
 
 def test_safe_fetch_bytes_blocks_redirect_to_private_ip():
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "public.example.com":
+        if request.headers["host"] == "public.example.com":
             return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
         return httpx.Response(200, content=b"should-not-reach")
 
@@ -167,6 +167,39 @@ def test_safe_fetch_bytes_raises_fetch_error_on_upstream_500():
             )
     finally:
         client.close()
+
+
+def test_safe_fetch_bytes_connects_to_the_address_it_checked():
+    seen: list[tuple] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.host,
+                request.url.port,
+                request.headers["host"],
+                request.extensions.get("sni_hostname"),
+            )
+        )
+        return httpx.Response(200, content=b"ok", headers={"content-type": "text/plain"})
+
+    # 두 번째로 물으면 내부 주소를 주는 DNS(rebinding). 검증한 주소로 연결해야 한다
+    answers = iter([["93.184.216.34"], ["127.0.0.1"]])
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
+    try:
+        resource = safe_fetch_bytes(
+            "https://public.example.com:8443/a",
+            max_bytes=1024,
+            deadline_seconds=5.0,
+            client=client,
+            resolver=lambda _h, _p: next(answers),
+        )
+    finally:
+        client.close()
+
+    # Host 헤더와 TLS 인증서 검증(SNI)은 원래 호스트 이름으로 한다
+    assert seen == [("93.184.216.34", 8443, "public.example.com:8443", "public.example.com")]
+    assert resource.url == "https://public.example.com:8443/a"
 
 
 @pytest.mark.parametrize("parse", [normalize_url, parse_notion_page_id, validate_outbound_url])
