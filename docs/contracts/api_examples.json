@@ -961,7 +961,7 @@
               "title": "하이브리드 검색",
               "current_version_no": 2,
               "user_edited": false,
-              "updated_at": "2026-12-07T20:05:10Z",
+              "updated_at": "2026-12-07T18:05:10Z",
               "pending_proposal_count": 0
             },
             {
@@ -1230,7 +1230,8 @@
                 "op": "replace",
                 "sentence_id": "s1",
                 "section_title": null,
-                "change_summary": "청크 크기 권장값 갱신"
+                "change_summary": "청크 크기 권장값 갱신",
+                "source_version_id": "00000003-0000-4000-8000-000000000004"
               },
               "status": "pending",
               "wiki_page_title": "청킹"
@@ -1252,7 +1253,8 @@
                 "op": "replace",
                 "sentence_id": "s2",
                 "section_title": null,
-                "change_summary": "RRF 기반 하이브리드 검색 적용 보강"
+                "change_summary": "RRF 기반 하이브리드 검색 적용 보강",
+                "source_version_id": "00000003-0000-4000-8000-000000000003"
               },
               "status": "pending",
               "wiki_page_title": "RAG (검색 증강 생성)"
@@ -1299,7 +1301,7 @@
         "status": 200,
         "body": {
           "job_id": "00000010-0000-4000-8000-000000000008",
-          "finished_at": "2026-12-07T20:05:12Z",
+          "finished_at": "2026-12-07T18:05:12Z",
           "result_summary": {
             "sources_read": 2,
             "pages_updated": 1,
