@@ -1,4 +1,5 @@
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 
 from wiki.models import WikiSchema
 
@@ -32,6 +33,21 @@ def test_cors_rejects_unlisted_origin(client, settings):
     settings.CORS_ALLOWED_ORIGINS = [FRONTEND_ORIGIN]
     response = client.get("/api/schema/", headers={"Origin": "http://evil.example"})
     assert "Access-Control-Allow-Origin" not in response.headers
+
+
+def test_rag_thresholds_are_none_unless_set(monkeypatch):
+    # None이면 챗봇은 모두 보류한다(SPEC §7.3). NaN이면 비교가 늘 거짓이라 보류가 꺼지므로 막는다
+    for name in ("RAG_SCORE_THRESHOLD_KEYWORD", "RAG_SCORE_THRESHOLD_VECTOR"):
+        monkeypatch.delenv(name, raising=False)
+    unset = _fresh_settings(monkeypatch)
+    assert (unset.RAG_SCORE_THRESHOLD_KEYWORD, unset.RAG_SCORE_THRESHOLD_VECTOR) == (None, None)
+    s = _fresh_settings(
+        monkeypatch, RAG_SCORE_THRESHOLD_KEYWORD="7.5", RAG_SCORE_THRESHOLD_VECTOR=" 0.82 "
+    )
+    assert (s.RAG_SCORE_THRESHOLD_KEYWORD, s.RAG_SCORE_THRESHOLD_VECTOR) == (7.5, 0.82)
+    for bad in ("nan", "inf", "-inf"):
+        with pytest.raises(ImproperlyConfigured):
+            _fresh_settings(monkeypatch, RAG_SCORE_THRESHOLD_VECTOR=bad)
 
 
 @pytest.mark.django_db

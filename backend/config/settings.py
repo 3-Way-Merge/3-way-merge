@@ -1,5 +1,6 @@
 """Django settings for the Universal LLM Wiki & Dreaming backend."""
 
+import math
 import os
 from pathlib import Path
 
@@ -12,6 +13,17 @@ load_dotenv(BASE_DIR.parent / ".env", override=False)
 
 def _parse_bool(name: str) -> bool:
     return os.environ.get(name, "") == "true"
+
+
+def _parse_float_or_none(name: str) -> float | None:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    value = float(raw)
+    # NaN·무한대와 비교하면 답이 늘 같아 보류 판정이 꺼지거나 고정되므로 기동 때 막는다
+    if not math.isfinite(value):
+        raise ImproperlyConfigured(f"{name} must be a finite number.")
+    return value
 
 
 def _parse_csv(name: str) -> list[str]:
@@ -140,6 +152,9 @@ EMBEDDING_DIM = int(os.environ.get("EMBEDDING_DIM", "768"))
 SEARCH_BACKEND = os.environ.get("SEARCH_BACKEND", "elasticsearch")
 ES_URL = os.environ.get("ES_URL", "http://elasticsearch:9200")
 ES_INDEX_NAME = os.environ.get("ES_INDEX_NAME", "wiki_sections")
+# 챗봇 1차 보류 관문 (docs/SPEC.md §7.3). 비어 있으면 None이고, 챗봇은 모든 질문을 보류한다
+RAG_SCORE_THRESHOLD_KEYWORD = _parse_float_or_none("RAG_SCORE_THRESHOLD_KEYWORD")
+RAG_SCORE_THRESHOLD_VECTOR = _parse_float_or_none("RAG_SCORE_THRESHOLD_VECTOR")
 
 # 상대 경로는 .env.example처럼 저장소 루트 기준이다(실행 위치와 무관). 절대 경로는 그대로 쓴다
 LOCAL_MEDIA_ROOT = str(BASE_DIR.parent / os.environ.get("LOCAL_MEDIA_ROOT", "./backend/media"))

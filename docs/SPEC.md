@@ -126,7 +126,7 @@
     - GMS는 팀당 크레딧 예산(가이드 기준 30,000, 12/11~12/24)에서 "사용 토큰 수 × 모델별 비용"만큼 차감합니다. 예를 들어 `claude-sonnet-5-5`는 입력·출력 토큰당 0.02·0.1, `claude-haiku-5-5`는 0.001·0.005, `gemini-embedding-2`는 입력 0.002입니다. 단위 해석은 [미확인]이므로 첫 실제 호출 뒤 `GET https://gms.ssafy.io/gmsapi/key-info`의 `usedCredit`으로 확인합니다.
     - 가이드에는 호출 메타데이터(상태·모델·크레딧·시간) 조회만 있고, 프롬프트·응답 내용의 보관 정책은 나와 있지 않습니다. 개인 Notion 필기를 보내기 전에 운영 담당자에게 확인합니다.
   - 임베딩: `EMBEDDING_PROVIDER`(LangChain `init_embeddings`의 공급자 이름, 기본 `google_genai`), `EMBEDDING_API_KEY`(임베딩 전용 키, 로컬 임베딩이면 비움), `EMBEDDING_MODEL`(기본 `gemini-embedding-2`), 벡터 차원수 `EMBEDDING_DIM`(기본 `768`). 차원수는 ES 매핑과 일치해야 하므로 모델이나 차원을 바꾸면 인덱스를 다시 만들고 전체를 재색인합니다.
-    - `gemini-embedding-2`: 기본 3072차원이고 `output_dimensionality`로 128~3072 중 고릅니다(768·1536 권장, 줄인 벡터도 정규화되어 나옴). 입력 한도는 8,192토큰입니다. `task_type`을 받지 않으므로 질의는 `task: search result | query: {질문}`, 문서(위키 섹션)는 `title: {소제목} | text: {본문}` 형식으로 텍스트에 넣고, 색인과 질의에 같은 형식을 씁니다(Google AI Studio 문서 기준). LangChain `GoogleGenerativeAIEmbeddings.embed_documents`는 기본으로 `task_type=RETRIEVAL_DOCUMENT`를 보내므로, 실제 키로 이 조합이 오류 없이 동작하는지 먼저 확인합니다 [미확인]. 문제가 되면 `google-genai` SDK의 `client.models.embed_content`를 직접 씁니다.
+    - `gemini-embedding-2`: 기본 3072차원이고 `output_dimensionality`로 128~3072 중 고릅니다(768·1536 권장, 줄인 벡터도 정규화되어 나옴). 입력 한도는 8,192토큰입니다. `task_type`을 받지 않으므로 질의는 `task: search result | query: {질문}`, 문서(위키 섹션)는 `title: {페이지 제목} > {소제목} | text: {본문}` 형식으로(§6.2) 텍스트에 넣고, 색인과 질의에 같은 형식을 씁니다(Google AI Studio 문서 기준). LangChain `GoogleGenerativeAIEmbeddings.embed_documents`는 기본으로 `task_type=RETRIEVAL_DOCUMENT`를 보내므로, 실제 키로 이 조합이 오류 없이 동작하는지 먼저 확인합니다 [미확인]. 문제가 되면 `google-genai` SDK의 `client.models.embed_content`를 직접 씁니다.
     - 무료 등급은 입력이 Google 제품 개선에 쓰입니다. 개인 필기를 보내지 않으려면 결제를 연결한 유료 등급을 씁니다(입력 100만 토큰당 $0.20).
     - 로컬 임베딩으로 바꿀 때(Plan B)는 `EMBEDDING_PROVIDER=ollama`(또는 `huggingface`), `EMBEDDING_MODEL`·`EMBEDDING_DIM`을 그 모델에 맞추고 `EMBEDDING_API_KEY`는 비웁니다. 호출부(`search_wiki`·`reindex_wiki_page`)는 바뀌지 않습니다.
     - 키는 `EMBEDDING_API_KEY`를 임베딩 클라이언트 생성자에 직접 넘기고, `EMBEDDING_BASE_URL`이 있으면 `base_url`도 넘깁니다(환경의 `GOOGLE_API_KEY`를 몰래 쓰지 않게). GMS 가이드는 임베딩 차원 지정(`output_dimensionality`·`dimensions`)이 그대로 전달되는지 적지 않았으므로, 첫 호출에서 벡터 길이가 `EMBEDDING_DIM`과 같은지 확인합니다 [미확인].
@@ -182,7 +182,11 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
   - `content` (`text`, Nori 분석기)
   - `embedding` (`dense_vector`, dims=`EMBEDDING_DIM`, similarity=`cosine`)
   - `citations` (`object` 배열: `source_chunk_id`, `quote_text`, `original_url`, `collected_at`)
+- 선택 필드 `page_title`(`text`, Nori): BM25에서 페이지 제목에 가중치를 줄 때만 둡니다. 반환 필드는 바뀌지 않습니다.
 - `search_wiki`의 반환 항목은 이 필드명을 그대로 씁니다(`backend/search_rag/contracts.py`).
+- **색인 텍스트 정리**: `content`와 임베딩 입력에서는 본문의 출처 마커 `[n]`을 지우고, 내부 링크 `[[slug|표시제목]]`은 표시제목만 남깁니다. 반환 `citations`는 그대로 둡니다. 임베딩 입력은 `title: {페이지 제목} > {소제목} | text: {정리한 본문}`이고, 질의는 `task: search result | query: {질문}`입니다(§5 `gemini-embedding-2`).
+- **반환 `score`의 의미**: `keyword`는 BM25 `_score`, `vector`는 cosine `_score`, `hybrid`는 결합 점수입니다. 결합 점수는 순서를 정하는 데만 쓰고 보류 판정에는 쓰지 않습니다(§7.3). RRF 점수는 순위에서 나오므로 질문과 상관없이 1위 점수가 같기 때문입니다.
+- **결합 방식**: 자체 관리형 ES의 Basic 라이선스에서 되는 방법을 씁니다. (a) 한 요청에 `query`와 `knn`을 함께 넣고 boost로 가중하거나, (b) BM25 top-N과 kNN top-N을 따로 질의해 앱에서 RRF(k=60)로 합칩니다. `rrf` retriever가 8.15.3 Basic에서 막히는지는 [미확인]입니다.
 - 이 설계(위키 섹션 대상 하이브리드, 임베딩은 보조)를 고른 이유, 검토한 대안, 보류 판정 보완안과 평가 설계는 `docs/adr/0001-wiki-retrieval-design.md`에 있습니다.
 
 ---
@@ -223,8 +227,14 @@ def start_job(job_type: str, input_hash: str, func: Callable[[], dict | None]) -
 ### 7.3 검색 및 RAG 챗봇 (`search_rag/`)
 | Method | Endpoint | 설명 | 비고 |
 | --- | --- | --- | --- |
-| `POST` | `/api/chat/` | 하이브리드 검색 기반 RAG 질문·답변 생성 | `retrieval_mode` 파라미터 지원(평가용) |
+| `POST` | `/api/chat/` | 하이브리드 검색 기반 RAG 질문·답변 생성 | `retrieval_mode` 파라미터 지원(평가용). 보류 판정은 아래 두 관문을 따름 |
 | `GET` | `/api/chat/logs/` | 최근 대화 이력 조회 | |
+
+**근거 부족 보류** (`AGENTS.md` §7.6, 근거는 `docs/adr/0001-wiki-retrieval-design.md` §6.1)
+- 1차 관문(검색 점수): `keyword`는 결과가 0건이거나 최상위 BM25 `_score`가 `RAG_SCORE_THRESHOLD_KEYWORD` 미만이면 보류합니다. `vector`는 최상위 cosine `_score`가 `RAG_SCORE_THRESHOLD_VECTOR` 미만이면 보류합니다. `hybrid`는 순서는 결합으로 정하되 판정은 vector 점수로 하고, 임베딩이 없어 keyword로 내려갔으면 keyword 기준을 씁니다.
+- 2차 관문(답변 LLM): 답변 출력 스키마에 "근거 부족" 판정을 둡니다. 답변의 인용이 이번에 반환된 섹션의 `citations`로 이어지지 않으면 보류합니다.
+- 보류하면 `answer`는 "현재 위키에서 근거를 찾지 못했습니다.", `citations`는 `[]`입니다.
+- 임계값은 10문항 평가 세트로 정하지 않습니다. 답이 있는 질문 5개와 근거 없는 질문 5개로 만든 별도 개발용 세트로 정해 `.env`에 적습니다. 값이 비어 있으면(`None`) 챗봇은 모든 질문을 보류합니다. 정하지 않은 임계값으로 일반 상식 답변이 나가지 않게 하기 위함입니다.
 
 ---
 
