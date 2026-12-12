@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import socket
 import time
@@ -108,6 +109,31 @@ def validate_outbound_url(
     return raw_url.strip(), ips
 
 
+def _send_pinned(
+    client: httpx.Client, target: httpx.URL, ips: list[str], timeout: httpx.Timeout
+) -> httpx.Response:
+    """검증 때 확인한 주소로 바로 연결해 DNS를 다시 묻지 않는다(DNS rebinding 방지).
+
+    Host 헤더와 TLS SNI·인증서 검증은 원래 호스트 이름으로 한다. 연결이 거부되거나 닿지 않으면
+    socket.create_connection처럼 다음 주소로 넘어간다(IPv6 경로가 없는 컨테이너 등).
+    시간 초과는 남은 deadline을 쓰므로 넘어가지 않는다.
+    """
+    for index, ip in enumerate(ips):
+        request = client.build_request(
+            "GET",
+            target.copy_with(host=ip),
+            headers={"Host": target.netloc.decode("ascii")},
+            extensions={"sni_hostname": target.raw_host.decode("ascii")},
+            timeout=timeout,
+        )
+        try:
+            return client.send(request, stream=True)
+        except httpx.ConnectError:
+            if index == len(ips) - 1:
+                raise
+    raise SourceFetchError("외부 호스트 주소를 확인할 수 없습니다.")  # ips가 비었을 때
+
+
 def safe_fetch_bytes(
     url: str,
     *,
@@ -135,17 +161,10 @@ def safe_fetch_bytes(
 
             per_op = min(remaining, 3.0)
             timeout = httpx.Timeout(connect=per_op, read=per_op, write=per_op, pool=per_op)
-            # 검증 때 확인한 주소로 바로 연결해 DNS를 다시 묻지 않는다(DNS rebinding 방지).
-            # Host 헤더와 TLS SNI·인증서 검증은 원래 호스트 이름으로 한다.
-            # shortcut: 첫 주소만 시도한다. 그 주소가 안 닿으면 다른 주소로 넘어가지 않는다
             target = httpx.URL(current_url)
             try:
-                with http_client.stream(
-                    "GET",
-                    target.copy_with(host=ips[0]),
-                    headers={"Host": target.netloc.decode("ascii")},
-                    extensions={"sni_hostname": target.raw_host.decode("ascii")},
-                    timeout=timeout,
+                with contextlib.closing(
+                    _send_pinned(http_client, target, ips, timeout)
                 ) as response:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location")

@@ -254,3 +254,37 @@ def test_malformed_host_label_is_an_input_error(url):
     # 기본 resolver가 IDNA 인코딩에서 내는 UnicodeError가 500으로 새지 않는다
     with pytest.raises(InvalidSourceInputError):
         validate_outbound_url(url)
+
+
+def test_safe_fetch_bytes_tries_the_next_checked_address_when_one_is_unreachable():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host)
+        if ":" in request.url.host:  # IPv6 경로가 없는 컨테이너
+            raise httpx.ConnectError("Network is unreachable", request=request)
+        return httpx.Response(200, content=b"ok", headers={"content-type": "text/plain"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
+    try:
+        resource = safe_fetch_bytes(
+            "https://public.example.com/a",
+            max_bytes=1024,
+            deadline_seconds=5.0,
+            client=client,
+            resolver=lambda _h, _p: ["2606:2800:21f:cb07:6820:80da:af6b:8b2c", "93.184.216.34"],
+        )
+        assert resource.content == b"ok"
+        assert seen == ["2606:2800:21f:cb07:6820:80da:af6b:8b2c", "93.184.216.34"]
+
+        # 모든 주소가 닿지 않으면 502 SourceFetchError
+        with pytest.raises(SourceFetchError):
+            safe_fetch_bytes(
+                "https://public.example.com/a",
+                max_bytes=1024,
+                deadline_seconds=5.0,
+                client=client,
+                resolver=lambda _h, _p: ["2606:2800:21f:cb07:6820:80da:af6b:8b2c"],
+            )
+    finally:
+        client.close()
