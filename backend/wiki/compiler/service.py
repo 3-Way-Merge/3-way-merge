@@ -112,14 +112,20 @@ def _generate(messages, sources, rules: dict, retry: bool = True) -> LlmCompileR
 def check_pages(result: LlmCompileResult, chunk_texts, passed) -> list[tuple]:
     """통과한 문서는 `passed`에 넣는다. 실패한 문서는 (slug, 원본, 오류 목록, 에러 코드)로 낸다."""
     failed = []
+    seen = set()
     for i, (raw, errors) in enumerate(result.invalid_pages):
         slug = raw.get("slug") if isinstance(raw, dict) else None
-        failed.append((slug if isinstance(slug, str) else f"pages[{i}]", raw, errors, INVALID))
+        slug = slug if isinstance(slug, str) else f"pages[{i}]"
+        seen.add(slug)
+        failed.append((slug, raw, errors, INVALID))
     for raw in result.pages:
-        if raw.slug in passed:
-            errors = ["같은 응답 안에서 slug가 중복됩니다."]
-            failed.append((raw.slug, raw.model_dump(), errors, INVALID))
+        if raw.slug in seen or raw.slug in passed:
+            # 같은 slug는 둘째부터 실패다. 첫째가 실패했으면 그 오류로 수리하므로 더 적지 않는다
+            if raw.slug in passed:
+                errors = ["같은 응답 안에서 slug가 중복됩니다."]
+                failed.append((raw.slug, raw.model_dump(), errors, INVALID))
             continue
+        seen.add(raw.slug)
         try:
             page = CompileOutput.model_validate(raw.model_dump())
         except ValidationError as exc:
